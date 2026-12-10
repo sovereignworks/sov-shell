@@ -26,8 +26,14 @@ def test_allowed_hosts_env_and_wildcard_rejected(
     assert _resolve_allowed_hosts(["127.0.0.1"]) == ["127.0.0.1"]
     assert _resolve_allowed_hosts([]) == []
 
+    assert _resolve_allowed_hosts(["LocalHost"]) == ["localhost"]
+
     monkeypatch.setenv("SOV_SHELL_ALLOWED_HOSTS", "*.ts.net")
-    with pytest.raises(ValueError, match="Wildcard"):
+    with pytest.raises(ValueError, match="Wildcards and ports"):
+        _resolve_allowed_hosts(None)
+
+    monkeypatch.setenv("SOV_SHELL_ALLOWED_HOSTS", "sov-factory.tailf35294.ts.net:8443")
+    with pytest.raises(ValueError, match="Wildcards and ports"):
         _resolve_allowed_hosts(None)
 
 
