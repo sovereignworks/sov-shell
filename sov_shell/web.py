@@ -297,15 +297,15 @@ def _register_routes(app: FastAPI, host: MegaAppHost, session_secret: str, csrf_
 
 def _resolve_allowed_hosts(explicit: list[str] | None) -> list[str]:
     if explicit is not None:
-        return list(explicit)
+        return [h.strip().lower() for h in explicit]
     base = ["127.0.0.1", "localhost", "sov-factory", "sov-apps"]
     raw = os.environ.get("SOV_SHELL_ALLOWED_HOSTS", "")
     for item in raw.split(","):
         host = item.strip().lower()
         if not host:
             continue
-        if "*" in host:
-            raise ValueError("Wildcard hosts are forbidden in SOV_SHELL_ALLOWED_HOSTS")
+        if "*" in host or ":" in host:
+            raise ValueError("Wildcards and ports are forbidden in SOV_SHELL_ALLOWED_HOSTS")
         if host not in base:
             base.append(host)
     return base
