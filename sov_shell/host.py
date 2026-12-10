@@ -79,7 +79,7 @@ class _ScopedGatewayProxy:
         self._scopes = scopes
         self._lock = lock
 
-    def _audit_scope_denial(
+    def audit_scope_denial(
         self, session_id: str, lane: str, tool_name: str, args: dict[str, Any], scope: str, msg: str
     ) -> None:
         _, digest = canonical_args(args)
@@ -110,7 +110,7 @@ class _ScopedGatewayProxy:
             try:
                 self._scopes.validate_call(tool_name, args, scope)
             except ValueError as exc:
-                self._audit_scope_denial(session_id, lane, tool_name, args, scope, str(exc))
+                self.audit_scope_denial(session_id, lane, tool_name, args, scope, str(exc))
                 return {"ok": False, "status": "DENIED_SCOPE", "error": str(exc)}
             return self._gateway.call_tool(
                 tool_name,
@@ -149,7 +149,7 @@ class _ScopedGatewayProxy:
                     self._scopes.validate_call(tname, args, scope)
                 except (KeyError, ValueError) as exc:
                     if isinstance(exc, ValueError):
-                        self._audit_scope_denial(session_id, lane, tname, args, scope, str(exc))
+                        self.audit_scope_denial(session_id, lane, tname, args, scope, str(exc))
                     return json.dumps(
                         {
                             "jsonrpc": "2.0",
@@ -354,8 +354,14 @@ class MegaAppHost:
     ) -> dict[str, Any]:
         if lane not in ALLOWED_LANES:
             raise ValueError(f"Unsupported lane: {lane!r}")
-        self.scopes.validate_call(tool_name, args, scope)
         with self._lock:
+            try:
+                self.scopes.validate_call(tool_name, args, scope)
+            except ValueError as exc:
+                self.scoped_gateway.audit_scope_denial(
+                    "direct", lane, tool_name, args, scope, str(exc)
+                )
+                raise
             sid = self.session_for(scope, lane=lane)
             return self.gateway.call_tool(
                 tool_name,
@@ -467,7 +473,7 @@ class MegaAppHost:
     ) -> tuple[str, dict[str, Any], str]:
         low = message.strip().lower()
         story_id = self.default_story_id
-        if "brief" in low or "export" in low:
+        if story_id > 0 and ("brief" in low or "export" in low):
             return "codex.export_book_brief", {"story_id": story_id}, f"book:{story_id}"
         projs = self.cover_store.list_projects()
         if projs and "google" in low and ("art" in low or "cover" in low):
@@ -495,7 +501,11 @@ class MegaAppHost:
                         },
                         f"cover:{pid}",
                     )
-        return "codex.list_stories", {}, fallback_scope or f"book:{story_id}"
+        return (
+            "codex.list_stories",
+            {},
+            fallback_scope or (f"book:{story_id}" if story_id > 0 else ""),
+        )
 
     def _route_deterministic(
         self, message: str, *, scope: str, lane: str, sid: str, handoff_brief: str
