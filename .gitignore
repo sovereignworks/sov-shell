@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.complexipy_cache/
+data/
+shell_data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.egg-info/
+dist/
+build/

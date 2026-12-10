@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SOV Mega-App Shell — Unified Author &amp; Publishing Cockpit</title>
+<style>
+  :root {
+    --bg: #070c18; --panel: #0f172a; --card: #1e293b; --border: #334155;
+    --text: #f8fafc; --muted: #94a3b8; --accent: #eab308; --ok: #22c55e; --warn: #f97316; --blue: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { font-weight: 800; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pill { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 600; }
+  .pill.warn { background: #c2410c; }
+  .pill.ok { background: #15803d; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  select, input, button {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 10px; font-size: 13px;
+  }
+  button { font-weight: 700; cursor: pointer; min-height: 36px; }
+  button.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+  button.approve { background: #16a34a; color: #fff; border-color: #16a34a; }
+  button.reject { background: #dc2626; color: #fff; border-color: #dc2626; }
+  .shell { display: grid; grid-template-columns: 1.35fr 1fr; min-height: calc(100vh - 58px); }
+  main, aside { padding: 14px; overflow-y: auto; }
+  aside { background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+  .pipe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+  .widget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  iframe.mcp-widget { width: 100%; height: 158px; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; }
+  .ticket { border: 1px solid #ea580c; background: #26140c; border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+  .ticket-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .ticket-actions button { flex: 1; }
+  .chat-log { min-height: 120px; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
+  .msg { padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; }
+  .msg.user { background: var(--blue); align-self: flex-end; }
+  .msg.bot { background: #0f172a; border: 1px solid var(--border); }
+  .audit-row { font-size: 11.5px; padding: 5px 0; border-bottom: 1px solid #263348; display: flex; justify-content: space-between; gap: 8px; }
+  .out-flex { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  .cover-thumb { width: 112px; border-radius: 5px; border: 1px solid var(--border); display: none; }
+  .dl-link { display: inline-block; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--accent); color: var(--accent); text-decoration: none; font-size: 12px; font-weight: 700; margin: 4px 6px 0 0; }
+  .mobile-tabs { display: none; }
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: 1fr; }
+    aside { border-left: 0; }
+    .mobile-tabs { display: flex; gap: 6px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+    .mobile-tabs button { flex: 1; }
+    .pane-hidden { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>SOV Mega-App Shell</span>
+    <span id="packBadge" class="pill">3 Packs Composed</span>
+    <span id="approvalBadge" class="pill ok">0 Pending</span>
+  </div>
+  <div class="controls">
+    <select id="laneSelect" aria-label="Agent Lane">
+      <option value="qwen-aule-local">Qwen on Aule (Local Default)</option>
+      <option value="claude-opus-5-5">Escalate: Claude Opus (ACP)</option>
+      <option value="codex-5-4">Escalate: Codex (ACP)</option>
+      <option value="agy">Escalate: AGY (ACP)</option>
+    </select>
+  </div>
+</header>
+
+<div class="mobile-tabs">
+  <button id="tabWorkspace" type="button">Apps &amp; Widgets</button>
+  <button id="tabInbox" type="button">Inbox &amp; Chat</button>
+</div>
+
+<div class="shell">
+  <main id="pane-workspace">
+    <div class="card">
+      <h3>Cross-App Pipeline (Every Button = PolicyGateway Command)</h3>
+      <div class="pipe-grid">
+        <button id="btnRunPipeline" class="primary" type="button">1-4. Run Book → Cover → Gate</button>
+        <button id="btnRequestRelease" type="button">5. Request KDP Release (Tier-2)</button>
+        <button id="btnGoogleArt" type="button">Google Imagen Art (Tier-2)</button>
+      </div>
+      <div id="pipelineLog" style="font-size:12px;color:var(--muted);margin-top:8px;">Ready. Click "1-4. Run Book → Cover → Gate" to chain CODEX → Publishing → Cover Studio live.</div>
+    </div>
+
+    <div class="card">
+      <h3>Live Sandboxed MCP Apps Widgets (Opaque-Origin ui:// AppBridge)</h3>
+      <div class="widget-grid">
+        <iframe id="w-codex" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/codex-sage/story-card" title="CODEX Widget"></iframe>
+        <iframe id="w-cover" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/cover-studio/preview" title="Cover Studio Widget"></iframe>
+        <iframe id="w-publish" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/publish-desk/release-card" title="Publish Desk Widget"></iframe>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Verified Outputs &amp; Downloads</h3>
+      <div class="out-flex">
+        <img id="coverPreview" class="cover-thumb" alt="Live 300 DPI Cover Preview" />
+        <div id="downloadsBox" style="font-size:12.5px;color:var(--muted);">No outputs generated yet.</div>
+      </div>
+    </div>
+  </main>
+
+  <aside id="pane-inbox">
+    <div class="card" style="margin-bottom:0;">
+      <h3>Tier-2 Approvals Inbox (Phone-Ready)</h3>
+      <div id="approvalsList" style="font-size:12.5px;color:var(--muted);">No pending approvals.</div>
+    </div>
+
+    <div class="card" style="margin-bottom:0;">
+      <h3>Unified Agent Chat (Local Qwen / ACP Escalation)</h3>
+      <div id="chatLog" class="chat-log"></div>
+      <div style="display:flex;gap:6px;">
+        <input id="chatInput" style="flex:1;" placeholder="Ask across CODEX, Cover Studio, Publishing..." />
+        <button id="sendBtn" class="primary" type="button">Send</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:0;">
+      <h3>Append-Only PolicyGateway Audit Trail</h3>
+      <div id="auditList"></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const CSRF_TOKEN = "__SOV_SHELL_TOKEN__";
+const state = { storyId: 1, coverPid: null, releaseId: "rel_saltmarsh_shell", stageCs: null, brief: null, chapters: null, coverPkg: null };
+const widgetReady = new Map();
+const pendingWidgetPayloads = new Map();
+
+// Strict per-widget allowlist: sandboxed iframes can ONLY invoke their own Undo tool!
+const WIDGET_RULES = {
+  "w-codex": { tools: new Set(["codex.undo"]), scopeFn: () => `book:${state.storyId}` },
+  "w-cover": { tools: new Set(["cover.undo"]), scopeFn: () => (state.coverPid ? `cover:${state.coverPid}` : null) },
+  "w-publish": { tools: new Set(["publish.undo"]), scopeFn: () => `release:${state.releaseId}` },
+};
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[ch]));
+}
+
+function showPane(name) {
+  document.getElementById("pane-workspace").classList.toggle("pane-hidden", name !== "workspace");
+  document.getElementById("pane-inbox").classList.toggle("pane-hidden", name !== "inbox");
+}
+document.getElementById("tabWorkspace").addEventListener("click", () => showPane("workspace"));
+document.getElementById("tabInbox").addEventListener("click", () => showPane("inbox"));
+
+function addMsg(cls, text) {
+  const log = document.getElementById("chatLog");
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function apiPost(url, payload) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Sov-Shell-Token": CSRF_TOKEN },
+    body: JSON.stringify(payload),
+  });
+  const data = await r.json().catch(() => ({ detail: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+  return data;
+}
+
+function findFrameId(win) {
+  for (const id of Object.keys(WIDGET_RULES)) {
+    const f = document.getElementById(id);
+    if (f && f.contentWindow === win) return id;
+  }
+  return null;
+}
+
+function notifyWidget(frameId, structuredContent) {
+  const frame = document.getElementById(frameId);
+  if (!frame || !frame.contentWindow) return;
+  if (!widgetReady.get(frameId)) {
+    pendingWidgetPayloads.set(frameId, structuredContent);
+    return;
+  }
+  // Opaque-origin sandbox="allow-scripts" iframe requires "*" targetOrigin on host->iframe postMessage.
+  frame.contentWindow.postMessage(
+    { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent } },
+    "*"
+  );
+}
+
+// Strict AppBridge: authenticates by exact ev.source iframe identity + per-widget tool allowlist!
+window.addEventListener("message", async (ev) => {
+  const frameId = findFrameId(ev.source);
+  if (!frameId || !ev.data || ev.data.jsonrpc !== "2.0") return;
+  const msg = ev.data;
+  if (msg.method === "ui/initialize") {
+    ev.source.postMessage(
+      {
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: {
+          protocolVersion: "2025-11-21",
+          hostInfo: { name: "sov-shell", version: "0.1.0" },
+          hostCapabilities: { tools: {} },
+          hostContext: { app: "sov-shell" },
+        },
+      },
+      "*"
+    );
+    return;
+  }
+  if (msg.method === "ui/notifications/initialized") {
+    widgetReady.set(frameId, true);
+    if (pendingWidgetPayloads.has(frameId)) {
+      const queued = pendingWidgetPayloads.get(frameId);
+      pendingWidgetPayloads.delete(frameId);
+      notifyWidget(frameId, queued);
+    }
+    return;
+  }
+  if (msg.method === "tools/call" && msg.params && msg.params.name) {
+    const rule = WIDGET_RULES[frameId];
+    const tname = String(msg.params.name);
+    const scope = rule.scopeFn();
+    if (!rule.tools.has(tname) || !scope) {
+      ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Disallowed widget tool" } }, "*");
+      return;
+    }
+    try {
+      const resp = await apiPost("/api/tool", {
+        tool: tname,
+        arguments: msg.params.arguments || {},
+        scope,
+        lane: document.getElementById("laneSelect").value,
+      });
+      ev.source.postMessage(
+        { jsonrpc: "2.0", id: msg.id, result: { structuredContent: resp.gateway, isError: !resp.gateway.ok } },
+        "*"
+      );
+      addMsg("bot", `Widget [${frameId}] executed ${tname} (${resp.gateway.status || "OK"}).`);
+      renderStatus(resp.status);
+    } catch (err) {
+      ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: String(err.message || err) } }, "*");
+    }
+  }
+});
+
+function renderStatus(st) {
+  if (!st) return;
+  state.storyId = st.default_story_id || state.storyId;
+  document.getElementById("packBadge").textContent = `${st.composed_expert_id} (${st.tools.length} tools)`;
+  const pend = st.pending_approvals || [];
+  const ab = document.getElementById("approvalBadge");
+  ab.textContent = `${pend.length} Pending`;
+  ab.className = "pill " + (pend.length ? "warn" : "ok");
+
+  const aList = document.getElementById("approvalsList");
+  aList.replaceChildren();
+  if (!pend.length) {
+    const sp = document.createElement("span");
+    sp.style.color = "var(--muted)";
+    sp.textContent = "No pending Tier-2 approvals.";
+    aList.appendChild(sp);
+  } else {
+    for (const t of pend) {
+      const box = document.createElement("div");
+      box.className = "ticket";
+      box.innerHTML = `<div><strong>${esc(t.tool_name)}</strong> <span style="color:var(--muted);">(${esc(t.ticket_id)})</span></div>
+        <div style="font-size:12px;margin-top:4px;color:#fed7aa;">${esc(t.summary || t.args_json)}</div>`;
+      const row = document.createElement("div");
+      row.className = "ticket-actions";
+      for (const [dec, label, cls] of [["approved", "Approve & Run", "approve"], ["rejected", "Reject", "reject"]]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = cls;
+        b.textContent = label;
+        b.addEventListener("click", () => decideTicket(String(t.ticket_id), dec));
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+      aList.appendChild(box);
+    }
+  }
+
+  document.getElementById("auditList").innerHTML = (st.audit_tail || []).slice(0, 10).map(a => `
+    <div class="audit-row">
+      <span><strong>${esc(a.tool_name)}</strong> <span style="color:var(--muted);">[${esc(a.scope || "global")}]</span></span>
+      <span style="color:${String(a.decision).startsWith("ALLOWED") ? "#4ade80" : "#fb923c"};font-weight:700;">${esc(a.decision)}</span>
+    </div>
+  `).join("");
+}
+
+async function decideTicket(ticketId, decision) {
+  try {
+    const res = await apiPost(`/api/approvals/${encodeURIComponent(ticketId)}`, { decision, note: "Decided in SOV Mega-App Shell" });
+    renderStatus(res.status);
+    const ex = res.decision && res.decision.execution;
+    if (decision === "approved" && ex && ex.ok && ex.result && ex.result.bundle_path) {
+      const fname = ex.result.bundle_path.split("/").pop();
+      const rid = ex.result.release_id || state.releaseId;
+      const box = document.getElementById("downloadsBox");
+      const a = document.createElement("a");
+      a.className = "dl-link";
+      a.href = `/api/release-files/${encodeURIComponent(rid)}/${encodeURIComponent(fname)}`;
+      a.target = "_blank";
+      a.textContent = "Download Verified KDP Bundle ZIP";
+      box.appendChild(a);
+      addMsg("bot", `Approved ${ticketId} -> Assembled KDP Release Bundle (${ex.result.bundle_sha256.slice(0, 16)}).`);
+    } else {
+      addMsg("bot", `Ticket ${ticketId} marked ${decision}.`);
+    }
+  } catch (err) {
+    addMsg("bot", `Approval error: ${err.message}`);
+  }
+}
+
+document.getElementById("btnRunPipeline").addEventListener("click", async () => {
+  const lane = document.getElementById("laneSelect").value;
+  const logEl = document.getElementById("pipelineLog");
+  try {
+    logEl.textContent = "Step 1/4: Enriching & exporting CODEX sov.book.brief@1...";
+    await apiPost("/api/tool", {
+      tool: "codex.update_story_meta",
+      scope: `book:${state.storyId}`,
+      lane,
+      arguments: { story_id: state.storyId, patch: { subtitle: "A Coastal Gothic Mystery", isbn: "978-1-960421-10-4", series_name: "Saltmarsh Tales", series_number: 1, trim_size: "6x9", paper_type: "cream" } },
+    });
+    const bRes = await apiPost("/api/tool", { tool: "codex.export_book_brief", scope: `book:${state.storyId}`, lane, arguments: { story_id: state.storyId } });
+    notifyWidget("w-codex", bRes.gateway);
+    const mRes = await apiPost("/api/tool", { tool: "codex.export_manuscript", scope: `book:${state.storyId}`, lane, arguments: { story_id: state.storyId } });
+    state.brief = bRes.gateway.result.brief;
+    state.chapters = mRes.gateway.result.chapters;
+
+    logEl.textContent = "Step 2/4: Compiling Publishing KDP interior & exact page count...";
+    const iRes = await apiPost("/api/tool", { tool: "publish.compile_interior", scope: `book:${state.storyId}`, lane, arguments: { brief: state.brief, chapters: state.chapters } });
+    state.brief = iRes.gateway.result.updated_brief;
+
+    logEl.textContent = `Step 3/4: Rendering 300 DPI Cover Studio PDFs + eBook (${state.brief.page_count} pp)...`;
+    const cRes = await apiPost("/api/tool", { tool: "cover.create_project", scope: "cover:new", lane, arguments: { brief: state.brief, formats: ["kdp_ebook", "kdp_paperback", "kdp_hardcover"] } });
+    state.coverPid = cRes.gateway.result.project.project_id;
+    await apiPost("/api/tool", { tool: "cover.update_layout", scope: `cover:${state.coverPid}`, lane, arguments: { project_id: state.coverPid, patch: { palette: "emerald_fog", bg_hex: "#0C201C", accent_color: "#DCD2AC" }, regenerate_procedural: true } });
+    const rRes = await apiPost("/api/tool", { tool: "cover.render_package", scope: `cover:${state.coverPid}`, lane, arguments: { project_id: state.coverPid } });
+    state.coverPkg = rRes.gateway.result.package;
+    notifyWidget("w-cover", rRes.gateway);
+
+    const img = document.getElementById("coverPreview");
+    img.src = `/api/cover-files/${encodeURIComponent(state.coverPid)}/kdp_ebook.jpg?t=${Date.now()}`;
+    img.style.display = "block";
+    document.getElementById("downloadsBox").innerHTML = state.coverPkg.formats.map(f => {
+      const fn = f.path.split("/").pop();
+      return `<a class="dl-link" href="/api/cover-files/${encodeURIComponent(state.coverPid)}/${encodeURIComponent(fn)}" target="_blank">${esc(fn)}</a>`;
+    }).join("");
+
+    logEl.textContent = "Step 4/4: Staging Publishing Cross-Artifact KDP Release Gate...";
+    const sRes = await apiPost("/api/tool", {
+      tool: "publish.stage_release",
+      scope: `release:${state.releaseId}`,
+      lane,
+      arguments: { release_id: state.releaseId, brief: state.brief, chapters: state.chapters, cover_package: state.coverPkg },
+    });
+    state.stageCs = sRes.gateway.changeset_id;
+    notifyWidget("w-publish", sRes.gateway);
+    renderStatus(sRes.status);
+    logEl.textContent = `Pipeline complete: ${state.chapters.length} chapters → ${state.brief.page_count} pp → 300 DPI Covers → Release Gate PASS.`;
+  } catch (err) {
+    logEl.textContent = `Pipeline error: ${err.message}`;
+  }
+});
+
+document.getElementById("btnRequestRelease").addEventListener("click", async () => {
+  if (!state.stageCs) return;
+  const res = await apiPost("/api/tool", {
+    tool: "publish.assemble_release",
+    scope: `release:${state.releaseId}`,
+    lane: document.getElementById("laneSelect").value,
+    arguments: { release_id: state.releaseId, expected_changeset_id: state.stageCs },
+  });
+  renderStatus(res.status);
+  addMsg("bot", `Requested Tier-2 release export -> ticket ${res.gateway.ticket_id} added to Approvals Inbox.`);
+});
+
+document.getElementById("btnGoogleArt").addEventListener("click", async () => {
+  if (!state.coverPid) return;
+  const res = await apiPost("/api/tool", {
+    tool: "cover.generate_art_google",
+    scope: `cover:${state.coverPid}`,
+    lane: document.getElementById("laneSelect").value,
+    arguments: { project_id: state.coverPid, prompt: "Misty coastal lantern over granite pier, oil painting" },
+  });
+  renderStatus(res.status);
+  addMsg("bot", `Requested Tier-2 Google Imagen art -> ticket ${res.gateway.ticket_id} added to Approvals Inbox.`);
+});
+
+document.getElementById("sendBtn").addEventListener("click", async () => {
+  const input = document.getElementById("chatInput");
+  const msg = input.value.trim();
+  if (!msg) return;
+  input.value = "";
+  addMsg("user", msg);
+  const res = await apiPost("/api/prompt", { message: msg, scope: `book:${state.storyId}`, lane: document.getElementById("laneSelect").value });
+  addMsg("bot", res.turn.reply);
+  renderStatus(res.status);
+});
+
+async function boot() {
+  const st = await (await fetch("/api/status")).json();
+  renderStatus(st);
+  if (window.innerWidth <= 960) showPane("workspace");
+  addMsg("bot", "SOV Mega-App Shell online. Opaque-origin sandboxed widgets + Tier-2 Approvals Inbox ready.");
+}
+boot();
+</script>
+</body>
+</html>

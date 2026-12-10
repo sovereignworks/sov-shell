@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sov-shell"
+version = "0.1.0"
+description = "Thin Mobile-First SOV Mega-App Shell hosting multiple SOV Apps under one sov-expert v1.2 PolicyGateway"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.9",
+    "sov-expert>=0.1.0",
+    "sov-cover>=0.1.0",
+    "sov-pub-kit>=0.1.0",
+    "the-infinite-codex>=0.1.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["sov_shell*"]
+
+[tool.setuptools.package-data]
+sov_shell = ["static/*.html"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C901"]
+ignore = ["E501"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+reportMissingTypeStubs = false
+include = ["sov_shell"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
