@@ -153,6 +153,8 @@ const widgetReady = new Map();
 const pendingWidgetPayloads = new Map();
 const mountedExtraUris = new Set();
 const renderedActions = new Set();
+const frameBridgeTokens = new Map();
+const TAB_INSTANCE_ID = (crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : String(Date.now()));
 let dynamicWidgetRules = {};
 
 const _URI_SEG_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
@@ -297,26 +299,76 @@ function resolveWidgetRule(uri) {
   };
 }
 
-// Strict AppBridge: authenticates by exact ev.source iframe identity + declarative per-widget allowlist!
+function frameInstanceId(frame) {
+  return `${TAB_INSTANCE_ID}:${frame.id}`;
+}
+
+function revokeFrameSession(fid, tokenOverride) {
+  const token = tokenOverride || frameBridgeTokens.get(fid);
+  frameBridgeTokens.delete(fid);
+  if (!token) return;
+  fetch("/api/bridge/revoke", {
+    method: "POST",
+    keepalive: true,
+    headers: { "Content-Type": "application/json", "X-Sov-Shell-Token": CSRF_TOKEN },
+    body: JSON.stringify({ bridge_token: token, frame_id: fid }),
+  }).catch(() => {});
+}
+
+// Revoke bound AppBridge sessions on unmount or non-bfcache page unload (per-tab isolated)
+window.addEventListener("pagehide", (ev) => {
+  if (ev.persisted) return;
+  for (const fid of Array.from(frameBridgeTokens.keys())) revokeFrameSession(fid);
+});
+new MutationObserver((muts) => {
+  for (const m of muts) {
+    for (const node of m.removedNodes) {
+      if (!node || node.nodeType !== 1) continue;
+      const frames = node.tagName === "IFRAME" ? [node] : Array.from(node.querySelectorAll("iframe"));
+      for (const f of frames) {
+        if (f.id) revokeFrameSession(frameInstanceId(f));
+      }
+    }
+  }
+}).observe(document.getElementById("widgetGrid"), { childList: true, subtree: true });
+
+// Defense-in-depth AppBridge: per-tab server-bound session + manifest/scope/schema enforcement!
 window.addEventListener("message", async (ev) => {
   const frame = findFrameByWindow(ev.source);
   if (!frame || !ev.data || ev.data.jsonrpc !== "2.0") return;
   const uri = frame.dataset.uri || frame.id;
+  const fid = frameInstanceId(frame);
   const msg = ev.data;
   if (msg.method === "ui/initialize") {
-    ev.source.postMessage(
-      {
-        jsonrpc: "2.0",
-        id: msg.id,
-        result: {
-          protocolVersion: "2025-11-21",
-          hostInfo: { name: "sov-shell", version: "0.3.0" },
-          hostCapabilities: { tools: {} },
-          hostContext: { app: "sov-shell" },
+    try {
+      const rule = resolveWidgetRule(uri);
+      const boundScope = rule ? rule.scopeFn({}) : null;
+      let packSha = "";
+      if (boundScope !== null) {
+        const sess = await apiPost("/api/bridge/session", { widget_uri: uri, frame_id: fid, bound_scope: boundScope });
+        if (!frame.isConnected) {
+          revokeFrameSession(fid, sess.bridge_token);
+          return;
+        }
+        frameBridgeTokens.set(fid, sess.bridge_token);
+        packSha = sess.pack_sha256;
+      }
+      ev.source.postMessage(
+        {
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: {
+            protocolVersion: "2025-11-21",
+            hostInfo: { name: "sov-shell", version: "0.4.0" },
+            hostCapabilities: { tools: {} },
+            hostContext: { app: "sov-shell", packSha256: packSha },
+          },
         },
-      },
-      "*"
-    );
+        "*"
+      );
+    } catch (err) {
+      ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32001, message: String(err.message || err) } }, "*");
+    }
     return;
   }
   if (msg.method === "ui/notifications/initialized") {
@@ -333,16 +385,19 @@ window.addEventListener("message", async (ev) => {
     const tname = String(msg.params.name);
     const targs = msg.params.arguments || {};
     const scope = rule ? rule.scopeFn(targs) : null;
-    if (!rule || !rule.tools.has(tname) || scope === null) {
+    const bridgeToken = frameBridgeTokens.get(fid) || "";
+    if (!bridgeToken || !rule || !rule.tools.has(tname) || scope === null) {
       ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Disallowed widget tool" } }, "*");
       return;
     }
     try {
-      const resp = await apiPost("/api/tool", {
+      const resp = await apiPost("/api/bridge/call", {
+        bridge_token: bridgeToken,
+        frame_id: fid,
+        widget_uri: uri,
         tool: tname,
         arguments: targs,
         scope,
-        lane: document.getElementById("laneSelect").value,
       });
       ev.source.postMessage(
         { jsonrpc: "2.0", id: msg.id, result: { structuredContent: resp.gateway, isError: !resp.gateway.ok } },
@@ -480,6 +535,12 @@ document.getElementById("btnRunPipeline").addEventListener("click", async () => 
     logEl.textContent = `Step 3/4: Rendering 300 DPI Cover Studio PDFs + eBook (${state.brief.page_count} pp)...`;
     const cRes = await apiPost("/api/tool", { tool: "cover.create_project", scope: "cover:new", lane, arguments: { brief: state.brief, formats: ["kdp_ebook", "kdp_paperback", "kdp_hardcover"] } });
     state.coverPid = cRes.gateway.result.project.project_id;
+    const coverFrame = document.getElementById("w-cover");
+    if (coverFrame) {
+      const cfid = frameInstanceId(coverFrame);
+      const csess = await apiPost("/api/bridge/session", { widget_uri: "ui://cover-studio/preview", frame_id: cfid, bound_scope: `cover:${state.coverPid}` });
+      frameBridgeTokens.set(cfid, csess.bridge_token);
+    }
     await apiPost("/api/tool", { tool: "cover.update_layout", scope: `cover:${state.coverPid}`, lane, arguments: { project_id: state.coverPid, patch: { palette: "emerald_fog", bg_hex: "#0C201C", accent_color: "#DCD2AC" }, regenerate_procedural: true } });
     const rRes = await apiPost("/api/tool", { tool: "cover.render_package", scope: `cover:${state.coverPid}`, lane, arguments: { project_id: state.coverPid } });
     state.coverPkg = rRes.gateway.result.package;

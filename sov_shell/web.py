@@ -58,6 +58,29 @@ class ApprovalBody(BaseModel):
     note: str = ""
 
 
+class BridgeSessionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    widget_uri: str
+    frame_id: str
+    bound_scope: str = ""
+
+
+class BridgeRevokeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bridge_token: str
+    frame_id: str = ""
+
+
+class BridgeCallBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bridge_token: str
+    frame_id: str
+    widget_uri: str
+    tool: str
+    arguments: dict[str, Any] = {}
+    scope: str = ""
+
+
 def _safe_file(base_dir: Path, entity_id: str, filename: str) -> Path:
     if not _SAFE_ID_RE.fullmatch(entity_id) or not _SAFE_FILE_RE.fullmatch(filename):
         raise HTTPException(status_code=400, detail="Invalid path component")
@@ -101,6 +124,55 @@ def _run_or_http(fn: Any) -> Any:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+def _register_bridge_routes(
+    app: FastAPI, host: MegaAppHost, session_secret: str, csrf_token: str
+) -> None:
+    @app.post("/api/bridge/session")
+    def bridge_session(
+        body: BridgeSessionBody,
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _check_mutation_auth(session_secret, csrf_token, sov_shell_session, x_sov_shell_token)
+        return _run_or_http(
+            lambda: host.issue_bridge_session(
+                body.widget_uri, body.frame_id, bound_scope=body.bound_scope
+            )
+        )
+
+    @app.post("/api/bridge/revoke")
+    def bridge_revoke(
+        body: BridgeRevokeBody,
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _check_mutation_auth(session_secret, csrf_token, sov_shell_session, x_sov_shell_token)
+        return _run_or_http(
+            lambda: host.revoke_bridge_session(
+                bridge_token=body.bridge_token, frame_id=body.frame_id
+            )
+        )
+
+    @app.post("/api/bridge/call")
+    def bridge_call(
+        body: BridgeCallBody,
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _check_mutation_auth(session_secret, csrf_token, sov_shell_session, x_sov_shell_token)
+        out = _run_or_http(
+            lambda: host.call_bridge_tool(
+                bridge_token=body.bridge_token,
+                frame_id=body.frame_id,
+                widget_uri=body.widget_uri,
+                tool_name=body.tool,
+                args=body.arguments,
+                scope=body.scope,
+            )
+        )
+        return {"gateway": out, "status": host.status_snapshot()}
 
 
 def _register_routes(app: FastAPI, host: MegaAppHost, session_secret: str, csrf_token: str) -> None:
@@ -249,4 +321,5 @@ def create_app(
     app.state.csrf_token = csrf_token
     app.state.session_secret = session_secret
     _register_routes(app, host, session_secret, csrf_token)
+    _register_bridge_routes(app, host, session_secret, csrf_token)
     return app
