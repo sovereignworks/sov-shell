@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import threading
+import urllib.parse
 from collections import OrderedDict
 from collections.abc import Sequence
 from pathlib import Path
@@ -29,14 +29,13 @@ from sov_cover.store import CoverStore
 from sov_expert.acp import LocalAcpAgent
 from sov_expert.compose import compose_packs
 from sov_expert.config import LocalBrokerConfig
-from sov_expert.gateway import PolicyGateway
+from sov_expert.gateway import PolicyGateway, canonical_args
 from sov_expert.state import StateStore
 from sov_pub_kit.sov_bridge import PublishDeskStore, build_publish_tool_handlers
 
+from sov_shell.plugins import ScopeRegistry, load_pack_metadata
+
 ALLOWED_LANES = frozenset({"qwen-aule-local", "claude-opus-5-5", "codex-5-4", "agy"})
-_SCOPE_RE = re.compile(
-    r"^(?:|book:[1-9][0-9]{0,9}|cover:new|cover:cov_[a-f0-9]{10}|release:[a-zA-Z0-9_-]{1,48})$"
-)
 _MAX_CACHED_SESSIONS = 64
 
 _DEFAULT_PACK_ROOTS = (
@@ -65,55 +64,36 @@ def _resolve_pack_dirs(pack_dirs: Sequence[str | Path] | None = None) -> list[Pa
     return base + extra
 
 
-_SCOPELESS_READ_TOOLS = frozenset(
-    {"codex.list_stories", "cover.list_projects", "cover.inspect_geometry"}
-)
-_BOOK_OR_RELEASE_TOOLS = frozenset({"publish.compile_interior", "publish.compile_epub"})
-
-
-_TOOL_SCOPE_MAP = (
-    ("codex.", "book:", "story_id"),
-    ("cover.", "cover:cov_", "project_id"),
-    ("publish.", "release:", "release_id"),
-)
-
-
-def _check_family_scope(tool_name: str, args: dict[str, Any], scope: str) -> None:
-    for t_pref, s_pref, arg_key in _TOOL_SCOPE_MAP:
-        if tool_name.startswith(t_pref):
-            expected_prefix = s_pref.split(":", 1)[0] + ":"
-            if not scope.startswith(s_pref) or f"{expected_prefix}{args.get(arg_key)}" != scope:
-                raise ValueError(
-                    f"{tool_name} requires matching {expected_prefix}<{arg_key}> scope"
-                )
-            return
-    raise ValueError(f"Tool {tool_name!r} has no scope binding")
-
-
-def _validate_scope_and_args(tool_name: str, args: dict[str, Any], scope: str) -> None:
-    if not _SCOPE_RE.fullmatch(scope):
-        raise ValueError(f"Invalid work-product scope: {scope!r}")
-    if tool_name in _SCOPELESS_READ_TOOLS:
-        return
-    if tool_name == "cover.create_project":
-        if scope != "cover:new":
-            raise ValueError("cover.create_project requires scope 'cover:new'")
-        return
-    if scope == "cover:new" or not scope:
-        raise ValueError(f"Tool {tool_name!r} requires a bound work-product scope, got {scope!r}")
-    if tool_name in _BOOK_OR_RELEASE_TOOLS:
-        if not scope.startswith(("book:", "release:")):
-            raise ValueError(f"{tool_name} requires book:* or release:* scope")
-        return
-    _check_family_scope(tool_name, args, scope)
-
-
 class _ScopedGatewayProxy:
-    """Enforces _validate_scope_and_args on EVERY gateway call including LocalAcpAgent."""
+    """Enforces ScopeRegistry under host lock with audited structured denials for LocalAcpAgent & MCP."""
 
-    def __init__(self, gateway: PolicyGateway, state: StateStore) -> None:
+    def __init__(
+        self,
+        gateway: PolicyGateway,
+        state: StateStore,
+        scopes: ScopeRegistry,
+        lock: threading.RLock,
+    ) -> None:
         self._gateway = gateway
         self._state = state
+        self._scopes = scopes
+        self._lock = lock
+
+    def _audit_scope_denial(
+        self, session_id: str, lane: str, tool_name: str, args: dict[str, Any], scope: str, msg: str
+    ) -> None:
+        _, digest = canonical_args(args)
+        self._state.record_audit(
+            expert_id=self._gateway.pack.expert_id,
+            scope=scope,
+            session_id=session_id,
+            lane=lane,
+            tool_name=tool_name,
+            data_class="scope_guard",
+            decision="DENIED_SCOPE",
+            args_sha256=digest,
+            detail=msg[:240],
+        )
 
     def call_tool(
         self,
@@ -124,30 +104,75 @@ class _ScopedGatewayProxy:
         lane: str,
         confirmation_ticket_id: str | None = None,
     ) -> dict[str, Any]:
-        sess = self._state.get_session(session_id)
-        _validate_scope_and_args(tool_name, args, str(sess.get("scope") or ""))
-        return self._gateway.call_tool(
-            tool_name,
-            args,
-            session_id=session_id,
-            lane=lane,
-            confirmation_ticket_id=confirmation_ticket_id,
-        )
+        with self._lock:
+            sess = self._state.get_session(session_id)
+            scope = str(sess.get("scope") or "")
+            try:
+                self._scopes.validate_call(tool_name, args, scope)
+            except ValueError as exc:
+                self._audit_scope_denial(session_id, lane, tool_name, args, scope, str(exc))
+                return {"ok": False, "status": "DENIED_SCOPE", "error": str(exc)}
+            return self._gateway.call_tool(
+                tool_name,
+                args,
+                session_id=session_id,
+                lane=lane,
+                confirmation_ticket_id=confirmation_ticket_id,
+            )
 
     def handle_mcp_request(self, raw: str, *, session_id: str, lane: str) -> str | None:
-        parsed = json.loads(raw)
-        if isinstance(parsed, dict) and parsed.get("method") == "tools/call":
-            raw_params = parsed.get("params")
-            params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
-            tname = str(params.get("name") or "")
-            raw_args = params.get("arguments")
-            args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
-            sess = self._state.get_session(session_id)
-            _validate_scope_and_args(tname, args, str(sess.get("scope") or ""))
-        return self._gateway.handle_mcp_request(raw, session_id=session_id, lane=lane)
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            return json.dumps(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
+            )
+        if not isinstance(parsed, dict):
+            return json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32600, "message": "JSON-RPC payload must be an object"},
+                }
+            )
+        with self._lock:
+            if parsed.get("method") == "tools/call":
+                raw_params = parsed.get("params")
+                params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
+                tname = str(params.get("name") or "")
+                raw_args = params.get("arguments")
+                args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
+                scope = ""
+                try:
+                    sess = self._state.get_session(session_id)
+                    scope = str(sess.get("scope") or "")
+                    self._scopes.validate_call(tname, args, scope)
+                except (KeyError, ValueError) as exc:
+                    if isinstance(exc, ValueError):
+                        self._audit_scope_denial(session_id, lane, tname, args, scope, str(exc))
+                    return json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": parsed.get("id"),
+                            "error": {"code": -32602, "message": str(exc)},
+                        }
+                    )
+                parsed["params"] = {"name": tname, "arguments": args}
+            return self._gateway.handle_mcp_request(
+                json.dumps(parsed), session_id=session_id, lane=lane
+            )
+
+    def list_tools(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return self._gateway.list_tools()
+
+    def list_resources(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return self._gateway.list_resources()
 
     def close(self) -> None:
-        self._gateway.close()
+        with self._lock:
+            self._gateway.close()
 
 
 def _seed_demo_novel(sf: Any) -> tuple[int, int]:
@@ -235,6 +260,7 @@ class MegaAppHost:
         self._lock = threading.RLock()
         self.pack_dirs = _resolve_pack_dirs(pack_dirs)
         self.pack = compose_packs(self.pack_dirs)
+        self.pack_manifests, self.scopes = load_pack_metadata(self.pack_dirs)
 
         codex_url = f"sqlite:///{self.data_dir / 'codex.sqlite'}"
         self.codex_engine = codex_db.make_engine(codex_url)
@@ -264,7 +290,7 @@ class MegaAppHost:
             handlers=self.handlers,
             changeset_verifier=self._verify_changeset,
         )
-        self.scoped_gateway = _ScopedGatewayProxy(self.gateway, self.state)
+        self.scoped_gateway = _ScopedGatewayProxy(self.gateway, self.state, self.scopes, self._lock)
         self._sessions: OrderedDict[str, str] = OrderedDict()
         self.qwen_base_url = (qwen_base_url or os.environ.get("SOV_QWEN_BASE_URL") or "").strip()
         self.qwen_model = os.environ.get("SOV_QWEN_MODEL") or qwen_model
@@ -297,8 +323,7 @@ class MegaAppHost:
     def session_for(self, scope: str, *, lane: str = "qwen-aule-local") -> str:
         if lane not in ALLOWED_LANES:
             raise ValueError(f"Unsupported lane: {lane!r}")
-        if not _SCOPE_RE.fullmatch(scope):
-            raise ValueError(f"Invalid scope: {scope!r}")
+        self.scopes.validate_scope_syntax(scope)
         with self._lock:
             sid = self._sessions.get(scope)
             if sid is None:
@@ -329,7 +354,7 @@ class MegaAppHost:
     ) -> dict[str, Any]:
         if lane not in ALLOWED_LANES:
             raise ValueError(f"Unsupported lane: {lane!r}")
-        _validate_scope_and_args(tool_name, args, scope)
+        self.scopes.validate_call(tool_name, args, scope)
         with self._lock:
             sid = self.session_for(scope, lane=lane)
             return self.gateway.call_tool(
@@ -499,11 +524,20 @@ class MegaAppHost:
 
     def status_snapshot(self) -> dict[str, Any]:
         with self._lock:
+            q_host = (
+                urllib.parse.urlsplit(self.qwen_base_url).hostname if self.qwen_base_url else ""
+            )
             return {
                 "composed_expert_id": self.pack.expert_id,
                 "pack_sha256": self.pack.pack_sha256[:16],
+                "packs": self.pack_manifests,
                 "qwen_configured": bool(self.qwen_base_url),
-                "tools": sorted(self.handlers),
+                "qwen_status": {
+                    "configured": bool(self.qwen_base_url),
+                    "model": self.qwen_model,
+                    "host": q_host or "",
+                },
+                "tools": sorted(set(self.handlers) | set(self.pack.tools)),
                 "ui_resources": [
                     {"uri": u.uri, "name": u.name, "description": u.description}
                     for u in self.pack.ui_resources.values()

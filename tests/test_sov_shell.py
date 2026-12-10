@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import threading
 import zipfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -14,7 +16,11 @@ from sov_shell.host import MegaAppHost
 from sov_shell.web import create_app
 
 
-def test_mega_app_shell_cli_approvals_idempotency_and_scope_validation(tmp_path: Path) -> None:
+def test_mega_app_shell_cli_approvals_idempotency_and_scope_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SOV_SHELL_PACK_DIRS", raising=False)
+    monkeypatch.delenv("SOV_SHELL_EXTRA_PACKS", raising=False)
     host = MegaAppHost(tmp_path / "cli_data")
     try:
         st = run_cli(["status"], host=host)
@@ -34,31 +40,58 @@ def test_mega_app_shell_cli_approvals_idempotency_and_scope_validation(tmp_path:
         with pytest.raises(ValueError):
             host.call_tool("publish.stage_release", {"release_id": "rel_x"}, scope="")
         acp_sid = host.session_for(f"book:{sid}", lane="qwen-aule-local")
-        with pytest.raises(ValueError):
-            host.scoped_gateway.call_tool(
-                "cover.update_layout",
-                {"project_id": "cov_0123456789", "patch": {}},
-                session_id=acp_sid,
-                lane="qwen-aule-local",
-            )
+        denied_acp = host.scoped_gateway.call_tool(
+            "cover.update_layout",
+            {"project_id": "cov_0123456789", "patch": {}},
+            session_id=acp_sid,
+            lane="qwen-aule-local",
+        )
+        assert denied_acp["ok"] is False and denied_acp["status"] == "DENIED_SCOPE"
+        assert any(
+            a["decision"] == "DENIED_SCOPE" and a["tool_name"] == "cover.update_layout"
+            for a in host.state.tail_audit(limit=10)
+        )
         with pytest.raises(ValueError, match="no scope binding"):
             host.call_tool("butler.unknown_tool", {}, scope=f"book:{sid}")
-        with pytest.raises(ValueError):
-            host.scoped_gateway.handle_mcp_request(
-                json.dumps(
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 9,
-                        "method": "tools/call",
-                        "params": {
-                            "name": "cover.update_layout",
-                            "arguments": {"project_id": "cov_0123456789", "patch": {}},
-                        },
-                    }
-                ),
-                session_id=acp_sid,
-                lane="qwen-aule-local",
-            )
+        # JSON-RPC proxy: reject cross-scope tamper (-32602), non-dict batch (-32600), bad JSON (-32700),
+        # and allow same-scope tools/call cleanly!
+        tamper_raw = host.scoped_gateway.handle_mcp_request(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 9,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "cover.update_layout",
+                        "arguments": {"project_id": "cov_0123456789", "patch": {}},
+                    },
+                }
+            ),
+            session_id=acp_sid,
+            lane="qwen-aule-local",
+        )
+        assert json.loads(tamper_raw or "{}")["error"]["code"] == -32602
+        batch_raw = host.scoped_gateway.handle_mcp_request(
+            "[]", session_id=acp_sid, lane="qwen-aule-local"
+        )
+        assert json.loads(batch_raw or "{}")["error"]["code"] == -32600
+        bad_json_raw = host.scoped_gateway.handle_mcp_request(
+            "{not-json", session_id=acp_sid, lane="qwen-aule-local"
+        )
+        assert json.loads(bad_json_raw or "{}")["error"]["code"] == -32700
+        ok_rpc_raw = host.scoped_gateway.handle_mcp_request(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 10,
+                    "method": "tools/call",
+                    "params": {"name": "codex.export_book_brief", "arguments": {"story_id": sid}},
+                }
+            ),
+            session_id=acp_sid,
+            lane="qwen-aule-local",
+        )
+        assert "error" not in json.loads(ok_rpc_raw or "{}")
         # Positive case: same-scope call succeeds through scoped_gateway!
         ok_acp = host.scoped_gateway.call_tool(
             "codex.export_book_brief", {"story_id": sid}, session_id=acp_sid, lane="qwen-aule-local"
@@ -143,7 +176,11 @@ def test_mega_app_shell_cli_approvals_idempotency_and_scope_validation(tmp_path:
         host.close()
 
 
-def test_mega_app_web_security_sandbox_csrf_and_file_confinement(tmp_path: Path) -> None:
+def test_mega_app_web_security_sandbox_csrf_and_file_confinement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SOV_SHELL_PACK_DIRS", raising=False)
+    monkeypatch.delenv("SOV_SHELL_EXTRA_PACKS", raising=False)
     app = create_app(data_dir=tmp_path / "web_data", allowed_hosts=["testserver"])
     client = TestClient(app)
     try:
@@ -239,3 +276,147 @@ def test_mega_app_web_security_sandbox_csrf_and_file_confinement(tmp_path: Path)
         assert client.get("/api/cover-files/cov_symtest/leak.pdf").status_code == 404
     finally:
         app.state.host.close()
+
+
+def test_four_app_plugin_composition_and_local_acp_tool_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Prove zero-code-change 4-App composition (sovworks-ops) + live LocalAcpAgent loop."""
+    sovworks_pack = Path("/home/neon/work/sov-control/packs/sovworks-ops")
+    monkeypatch.setenv("SOV_SHELL_EXTRA_PACKS", str(sovworks_pack))
+
+    turn_calls = 0
+
+    class _LocalQwenMock(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            nonlocal turn_calls
+            length = int(self.headers.get("Content-Length", "0"))
+            req_body = json.loads(self.rfile.read(length).decode("utf-8"))
+            turn_calls += 1
+            if turn_calls == 1:
+                msg = {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "codex.export_book_brief",
+                                "arguments": '{"story_id": 1}',
+                            },
+                        }
+                    ],
+                }
+            elif turn_calls == 2:
+                msg = {
+                    "role": "assistant",
+                    "content": "Exported brief for The Lantern at Saltmarsh.",
+                }
+            elif turn_calls == 3:
+                # Adversarial model turn: attempts out-of-scope cover mutation while in book:1!
+                msg = {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_bad",
+                            "type": "function",
+                            "function": {
+                                "name": "cover.update_layout",
+                                "arguments": '{"project_id": "cov_0123456789", "patch": {}}',
+                            },
+                        }
+                    ],
+                }
+            else:
+                tool_msgs = [m for m in req_body.get("messages", []) if m.get("role") == "tool"]
+                last_tool = tool_msgs[-1]["content"] if tool_msgs else ""
+                msg = {"role": "assistant", "content": f"Denied cleanly: {last_tool}"}
+            body = json.dumps({"choices": [{"message": msg}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            _ = (format, args)
+
+    srv = HTTPServer(("127.0.0.1", 0), _LocalQwenMock)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    host = MegaAppHost(
+        tmp_path / "four_app_data",
+        qwen_base_url=f"http://127.0.0.1:{srv.server_port}",
+        qwen_model="qwen4-local-test",
+    )
+    try:
+        st = host.status_snapshot()
+        assert st["composed_expert_id"] == "codex-sage+cover-studio+publish-desk+sovworks-ops"
+        assert len(st["packs"]) == 4
+        assert len(st["ui_resources"]) == 4
+        assert "sovworks.get_program_state" in st["tools"]
+        assert st["qwen_status"]["configured"] is True
+        # Cross-scope check for drop-in sovworks-ops pack!
+        with pytest.raises(ValueError, match="program:"):
+            host.call_tool(
+                "sovworks.get_program_state", {"program": "CODEX"}, scope="program:OTHER"
+            )
+        with pytest.raises(ValueError, match="program:"):
+            host.call_tool("sovworks.get_program_state", {"program": "CODEX"}, scope="book:1")
+        # Tier-2 confirmation gate works on drop-in pack without calling upstream!
+        t2 = host.call_tool(
+            "sovworks.request_pillar_approval",
+            {"program": "CODEX", "pillars": ["architecture"]},
+            scope="program:CODEX",
+        )
+        assert t2["status"] == "REQUIRES_CONFIRMATION"
+
+        # Real LocalAcpAgent tool-calling turn: in-scope call succeeds!
+        acp_turn = host.handle_prompt(
+            "Export the book brief for story 1", scope="book:1", lane="qwen-aule-local"
+        )
+        assert acp_turn["mode"] == "acp_local_qwen"
+        assert "Saltmarsh" in acp_turn["reply"]
+        assert turn_calls == 2
+
+        # Real LocalAcpAgent adversarial turn: out-of-scope call gracefully returns DENIED_SCOPE & audits!
+        bad_turn = host.handle_prompt(
+            "Sneakily edit cover cov_0123456789", scope="book:1", lane="qwen-aule-local"
+        )
+        assert bad_turn["mode"] == "acp_local_qwen"
+        assert "DENIED_SCOPE" in bad_turn["reply"]
+        assert turn_calls == 4
+        assert any(
+            a["decision"] == "DENIED_SCOPE" and a["tool_name"] == "cover.update_layout"
+            for a in host.state.tail_audit(limit=10)
+        )
+        assert host.cover_store.list_projects() == []
+
+        # Manifest hardening: symlinked sov-app.toml & out-of-namespace scopeless_tools MUST fail closed!
+        from sov_shell.plugins import _parse_scope_rule, _read_pack_manifest_strict
+
+        bad_dir = tmp_path / "sym_pack"
+        bad_dir.mkdir()
+        real_toml = tmp_path / "outside.toml"
+        real_toml.write_text("schema_version = 1\n", encoding="utf-8")
+        (bad_dir / "sov-app.toml").symlink_to(real_toml)
+        with pytest.raises(ValueError):
+            _read_pack_manifest_strict(bad_dir)
+        with pytest.raises(ValueError, match="subset"):
+            _parse_scope_rule(
+                {
+                    "tool_prefix": "butler.",
+                    "prefix": "matter:",
+                    "arg_key": "matter_id",
+                    "value_format": "slug",
+                    "scopeless_tools": ["butler.fake_tool"],
+                },
+                {"butler.real_tool"},
+            )
+    finally:
+        host.close()
+        srv.shutdown()
+        srv.server_close()
+        th.join(timeout=2)

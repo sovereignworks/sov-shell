@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>SOV Mega-App Shell — Unified Author &amp; Publishing Cockpit</title>
+<title>SOV Mega-App Shell — Unified Author, Publishing &amp; Ops Cockpit</title>
 <style>
   :root {
     --bg: #070c18; --panel: #0f172a; --card: #1e293b; --border: #334155;
@@ -16,9 +16,10 @@
     padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
   }
   .brand { font-weight: 800; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .pill { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 600; }
+  .pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
   .pill.warn { background: #c2410c; }
   .pill.ok { background: #15803d; }
+  .pill.muted { background: #334155; color: #cbd5e1; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   select, input, button {
     background: var(--card); color: var(--text); border: 1px solid var(--border);
@@ -29,21 +30,29 @@
   button.approve { background: #16a34a; color: #fff; border-color: #16a34a; }
   button.reject { background: #dc2626; color: #fff; border-color: #dc2626; }
   .shell { display: grid; grid-template-columns: 1.35fr 1fr; min-height: calc(100vh - 58px); }
-  main, aside { padding: 14px; overflow-y: auto; }
+  main, aside { padding: 14px; overflow-y: auto; min-width: 0; }
   aside { background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; min-width: 0; }
   .card h3 { margin: 0 0 8px; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
-  .pipe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+  .pipe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 8px; }
   .widget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-  iframe.mcp-widget { width: 100%; height: 158px; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; }
-  .ticket { border: 1px solid #ea580c; background: #26140c; border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+  iframe.mcp-widget { width: 100%; height: 196px; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; }
+  .packs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+  .pack-tile { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; }
+  .pack-tile .pname { font-weight: 700; color: #f8fafc; margin-bottom: 3px; }
+  .pack-tile .pmeta { color: var(--muted); font-size: 11px; margin-bottom: 5px; }
+  .contract-chip { display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #1e3a8a; color: #bfdbfe; margin: 2px 4px 0 0; font-family: ui-monospace, monospace; }
+  .contract-chip.in { background: #3b0764; color: #e9d5ff; }
+  .ticket { border: 1px solid #ea580c; background: #26140c; border-radius: 8px; padding: 10px; margin-bottom: 8px; overflow-wrap: anywhere; }
   .ticket-actions { display: flex; gap: 8px; margin-top: 8px; }
   .ticket-actions button { flex: 1; }
-  .chat-log { min-height: 120px; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
-  .msg { padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; }
+  .chat-log { min-height: 110px; max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
+  .msg { padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
   .msg.user { background: var(--blue); align-self: flex-end; }
   .msg.bot { background: #0f172a; border: 1px solid var(--border); }
-  .audit-row { font-size: 11.5px; padding: 5px 0; border-bottom: 1px solid #263348; display: flex; justify-content: space-between; gap: 8px; }
+  .audit-row { font-size: 11.5px; padding: 6px 0; border-bottom: 1px solid #263348; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; }
+  .audit-tool { min-width: 0; overflow-wrap: anywhere; }
+  .audit-badge { font-size: 10.5px; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
   .out-flex { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
   .cover-thumb { width: 112px; border-radius: 5px; border: 1px solid var(--border); display: none; }
   .dl-link { display: inline-block; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--accent); color: var(--accent); text-decoration: none; font-size: 12px; font-weight: 700; margin: 4px 6px 0 0; }
@@ -61,8 +70,9 @@
 <header>
   <div class="brand">
     <span>SOV Mega-App Shell</span>
-    <span id="packBadge" class="pill">3 Packs Composed</span>
+    <span id="packBadge" class="pill">Loading packs...</span>
     <span id="approvalBadge" class="pill ok">0 Pending</span>
+    <span id="qwenBadge" class="pill muted">Qwen Local: Checking...</span>
   </div>
   <div class="controls">
     <select id="laneSelect" aria-label="Agent Lane">
@@ -87,17 +97,23 @@
         <button id="btnRunPipeline" class="primary" type="button">1-4. Run Book → Cover → Gate</button>
         <button id="btnRequestRelease" type="button">5. Request KDP Release (Tier-2)</button>
         <button id="btnGoogleArt" type="button">Google Imagen Art (Tier-2)</button>
+        <button id="btnSyncFactory" type="button" style="display:none;">Sync SovWorks Factory</button>
       </div>
       <div id="pipelineLog" style="font-size:12px;color:var(--muted);margin-top:8px;">Ready. Click "1-4. Run Book → Cover → Gate" to chain CODEX → Publishing → Cover Studio live.</div>
     </div>
 
     <div class="card">
       <h3>Live Sandboxed MCP Apps Widgets (Opaque-Origin ui:// AppBridge)</h3>
-      <div class="widget-grid">
+      <div id="widgetGrid" class="widget-grid">
         <iframe id="w-codex" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/codex-sage/story-card" title="CODEX Widget"></iframe>
         <iframe id="w-cover" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/cover-studio/preview" title="Cover Studio Widget"></iframe>
         <iframe id="w-publish" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/publish-desk/release-card" title="Publish Desk Widget"></iframe>
       </div>
+    </div>
+
+    <div class="card">
+      <h3>Mounted SOV Apps &amp; Data Contracts (JSON Schema 2020-12)</h3>
+      <div id="packsGrid" class="packs-grid"></div>
     </div>
 
     <div class="card">
@@ -119,7 +135,7 @@
       <h3>Unified Agent Chat (Local Qwen / ACP Escalation)</h3>
       <div id="chatLog" class="chat-log"></div>
       <div style="display:flex;gap:6px;">
-        <input id="chatInput" style="flex:1;" placeholder="Ask across CODEX, Cover Studio, Publishing..." />
+        <input id="chatInput" style="flex:1;min-width:0;" placeholder="Ask across mounted SOV Apps..." />
         <button id="sendBtn" class="primary" type="button">Send</button>
       </div>
     </div>
@@ -133,15 +149,23 @@
 
 <script>
 const CSRF_TOKEN = "__SOV_SHELL_TOKEN__";
-const state = { storyId: 1, coverPid: null, releaseId: "rel_saltmarsh_shell", stageCs: null, brief: null, chapters: null, coverPkg: null };
+const state = { storyId: 1, coverPid: null, releaseId: "rel_saltmarsh_shell", stageCs: null, brief: null, chapters: null, coverPkg: null, program: "CODEX" };
 const widgetReady = new Map();
 const pendingWidgetPayloads = new Map();
+const mountedExtraUris = new Set();
 
-// Strict per-widget allowlist: sandboxed iframes can ONLY invoke their own Undo tool!
+const _PROG_RE = /^[A-Z0-9][A-Z0-9_-]{1,23}$/;
+const _URI_SEG_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+
+// Strict per-widget allowlist: sandboxed iframes are bound strictly to host-tracked scope!
 const WIDGET_RULES = {
   "w-codex": { tools: new Set(["codex.undo"]), scopeFn: () => `book:${state.storyId}` },
   "w-cover": { tools: new Set(["cover.undo"]), scopeFn: () => (state.coverPid ? `cover:${state.coverPid}` : null) },
   "w-publish": { tools: new Set(["publish.undo"]), scopeFn: () => `release:${state.releaseId}` },
+  "w-sovworks": {
+    tools: new Set(["sovworks.get_program_state"]),
+    scopeFn: () => (_PROG_RE.test(state.program) ? `program:${state.program}` : null),
+  },
 };
 
 function esc(v) {
@@ -176,9 +200,8 @@ async function apiPost(url, payload) {
 }
 
 function findFrameId(win) {
-  for (const id of Object.keys(WIDGET_RULES)) {
-    const f = document.getElementById(id);
-    if (f && f.contentWindow === win) return id;
+  for (const frame of document.querySelectorAll("iframe.mcp-widget")) {
+    if (frame.contentWindow === win) return frame.id;
   }
   return null;
 }
@@ -190,11 +213,33 @@ function notifyWidget(frameId, structuredContent) {
     pendingWidgetPayloads.set(frameId, structuredContent);
     return;
   }
-  // Opaque-origin sandbox="allow-scripts" iframe requires "*" targetOrigin on host->iframe postMessage.
   frame.contentWindow.postMessage(
     { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent } },
     "*"
   );
+}
+
+function mountExtraWidgets(uiResources) {
+  const builtin = new Set([
+    "ui://codex-sage/story-card",
+    "ui://cover-studio/preview",
+    "ui://publish-desk/release-card",
+  ]);
+  const grid = document.getElementById("widgetGrid");
+  for (const res of uiResources || []) {
+    const uri = String(res.uri || "");
+    if (!uri.startsWith("ui://") || builtin.has(uri) || mountedExtraUris.has(uri)) continue;
+    const parts = uri.slice(5).split("/");
+    if (parts.length !== 2 || !_URI_SEG_RE.test(parts[0]) || !_URI_SEG_RE.test(parts[1])) continue;
+    mountedExtraUris.add(uri);
+    const frame = document.createElement("iframe");
+    frame.id = uri === "ui://sovworks-ops/factory-board" ? "w-sovworks" : `w-extra-${mountedExtraUris.size}`;
+    frame.className = "mcp-widget";
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.src = `/api/ui/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
+    frame.title = String(res.name || uri);
+    grid.appendChild(frame);
+  }
 }
 
 // Strict AppBridge: authenticates by exact ev.source iframe identity + per-widget tool allowlist!
@@ -209,7 +254,7 @@ window.addEventListener("message", async (ev) => {
         id: msg.id,
         result: {
           protocolVersion: "2025-11-21",
-          hostInfo: { name: "sov-shell", version: "0.1.0" },
+          hostInfo: { name: "sov-shell", version: "0.2.0" },
           hostCapabilities: { tools: {} },
           hostContext: { app: "sov-shell" },
         },
@@ -230,15 +275,16 @@ window.addEventListener("message", async (ev) => {
   if (msg.method === "tools/call" && msg.params && msg.params.name) {
     const rule = WIDGET_RULES[frameId];
     const tname = String(msg.params.name);
-    const scope = rule.scopeFn();
-    if (!rule.tools.has(tname) || !scope) {
+    const targs = msg.params.arguments || {};
+    const scope = rule ? rule.scopeFn(targs) : null;
+    if (!rule || !rule.tools.has(tname) || !scope) {
       ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Disallowed widget tool" } }, "*");
       return;
     }
     try {
       const resp = await apiPost("/api/tool", {
         tool: tname,
-        arguments: msg.params.arguments || {},
+        arguments: targs,
         scope,
         lane: document.getElementById("laneSelect").value,
       });
@@ -254,14 +300,45 @@ window.addEventListener("message", async (ev) => {
   }
 });
 
+function renderPacks(st) {
+  const grid = document.getElementById("packsGrid");
+  grid.replaceChildren();
+  for (const p of st.packs || []) {
+    const tile = document.createElement("div");
+    tile.className = "pack-tile";
+    const cIn = (p.consumes || []).map(c => `<span class="contract-chip in">in: ${esc(c)}</span>`).join("");
+    const cOut = (p.produces || []).map(c => `<span class="contract-chip">out: ${esc(c)}</span>`).join("");
+    tile.innerHTML = `<div class="pname">${esc(p.name)} <span style="color:var(--muted);font-weight:400;">(${esc(p.expert_id)})</span></div>
+      <div class="pmeta">v${esc(p.version)} · ${esc(p.tools_count)} tools · sha ${esc(p.pack_sha256)}</div>
+      <div>${cIn}${cOut || '<span style="color:var(--muted);">no schemas</span>'}</div>`;
+    grid.appendChild(tile);
+  }
+}
+
 function renderStatus(st) {
   if (!st) return;
   state.storyId = st.default_story_id || state.storyId;
-  document.getElementById("packBadge").textContent = `${st.composed_expert_id} (${st.tools.length} tools)`;
+  const packCount = (st.packs || []).length || 3;
+  document.getElementById("packBadge").textContent = `${packCount} Packs · ${(st.tools || []).length} tools · ${st.pack_sha256}`;
   const pend = st.pending_approvals || [];
   const ab = document.getElementById("approvalBadge");
   ab.textContent = `${pend.length} Pending`;
   ab.className = "pill " + (pend.length ? "warn" : "ok");
+
+  const qb = document.getElementById("qwenBadge");
+  const qs = st.qwen_status || {};
+  if (qs.configured) {
+    qb.textContent = `Qwen ACP: ${qs.model || "local"} @ ${qs.host || "configured"}`;
+    qb.className = "pill ok";
+  } else {
+    qb.textContent = "Qwen Local: Unconfigured (Router Fallback)";
+    qb.className = "pill muted";
+  }
+
+  mountExtraWidgets(st.ui_resources);
+  renderPacks(st);
+  const hasFactory = (st.tools || []).includes("sovworks.get_program_state");
+  document.getElementById("btnSyncFactory").style.display = hasFactory ? "inline-block" : "none";
 
   const aList = document.getElementById("approvalsList");
   aList.replaceChildren();
@@ -293,8 +370,8 @@ function renderStatus(st) {
 
   document.getElementById("auditList").innerHTML = (st.audit_tail || []).slice(0, 10).map(a => `
     <div class="audit-row">
-      <span><strong>${esc(a.tool_name)}</strong> <span style="color:var(--muted);">[${esc(a.scope || "global")}]</span></span>
-      <span style="color:${String(a.decision).startsWith("ALLOWED") ? "#4ade80" : "#fb923c"};font-weight:700;">${esc(a.decision)}</span>
+      <span class="audit-tool"><strong>${esc(a.tool_name)}</strong> <span style="color:var(--muted);">[${esc(a.scope || "global")}]</span></span>
+      <span class="audit-badge" style="color:${String(a.decision).startsWith("ALLOWED") ? "#4ade80" : "#fb923c"};">${esc(a.decision)}</span>
     </div>
   `).join("");
 }
@@ -373,6 +450,31 @@ document.getElementById("btnRunPipeline").addEventListener("click", async () => 
     logEl.textContent = `Pipeline complete: ${state.chapters.length} chapters → ${state.brief.page_count} pp → 300 DPI Covers → Release Gate PASS.`;
   } catch (err) {
     logEl.textContent = `Pipeline error: ${err.message}`;
+  }
+});
+
+document.getElementById("btnSyncFactory").addEventListener("click", async () => {
+  const lane = document.getElementById("laneSelect").value;
+  const logEl = document.getElementById("pipelineLog");
+  try {
+    const lRes = await apiPost("/api/tool", { tool: "sovworks.list_programs", scope: "", lane, arguments: {} });
+    const lRaw = lRes.gateway.result || {};
+    const lData = lRaw.structuredContent || lRaw;
+    const progs = lData.programs || [];
+    if (progs.length && progs[0].program) state.program = String(progs[0].program);
+    const pRes = await apiPost("/api/tool", {
+      tool: "sovworks.get_program_state",
+      scope: `program:${state.program}`,
+      lane,
+      arguments: { program: state.program },
+    });
+    const pRaw = pRes.gateway.result || {};
+    const pData = pRaw.structuredContent || pRaw;
+    notifyWidget("w-sovworks", pRes.gateway);
+    renderStatus(pRes.status);
+    logEl.textContent = `SovWorks Factory synced: ${state.program} in phase ${pData.phase || "UNKNOWN"}.`;
+  } catch (err) {
+    logEl.textContent = `Factory sync error: ${err.message}`;
   }
 });
 
