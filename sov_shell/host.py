@@ -43,11 +43,15 @@ from sov_shell.plugins import load_pack_metadata
 ALLOWED_LANES = frozenset({"qwen-aule-local", "claude-opus-5-5", "codex-5-4", "agy"})
 _MAX_CACHED_SESSIONS = 64
 
-_DEFAULT_PACK_ROOTS = (
-    Path("/home/neon/work/the-infinite-codex/packs/codex-sage"),
-    Path("/home/neon/work/sov-cover/packs/cover-studio"),
-    Path("/home/neon/work/sov-pub-kit/packs/publish-desk"),
-)
+
+def _default_pack_roots() -> tuple[Path, ...]:
+    raw_root = os.environ.get("SOV_REPOS_ROOT", "").strip()
+    root = Path(raw_root).expanduser().resolve() if raw_root else Path(__file__).resolve().parents[2]
+    return (
+        root / "the-infinite-codex" / "packs" / "codex-sage",
+        root / "sov-cover" / "packs" / "cover-studio",
+        root / "sov-pub-kit" / "packs" / "publish-desk",
+    )
 
 
 def _resolve_pack_dirs(pack_dirs: Sequence[str | Path] | None = None) -> list[Path]:
@@ -59,7 +63,7 @@ def _resolve_pack_dirs(pack_dirs: Sequence[str | Path] | None = None) -> list[Pa
     base = (
         [Path(p).resolve() for p in env_roots]
         if env_roots
-        else [p.resolve() for p in _DEFAULT_PACK_ROOTS]
+        else [p.resolve() for p in _default_pack_roots()]
     )
     extra = [
         Path(p.strip()).resolve()

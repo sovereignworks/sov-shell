@@ -231,3 +231,17 @@ def test_appbridge_ttl_manifest_drift_and_strict_schema(tmp_path: Path) -> None:
             validate_tool_payload({"properties": {"x": {"type": "null"}}}, {"x": None})
     finally:
         host.close()
+
+
+def test_default_pack_roots_respects_sov_repos_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sov_shell.host import _default_pack_roots
+
+    monkeypatch.setenv("SOV_REPOS_ROOT", str(tmp_path))
+    roots = _default_pack_roots()
+    assert roots == (
+        tmp_path / "the-infinite-codex" / "packs" / "codex-sage",
+        tmp_path / "sov-cover" / "packs" / "cover-studio",
+        tmp_path / "sov-pub-kit" / "packs" / "publish-desk",
+    )
