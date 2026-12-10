@@ -282,10 +282,12 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Prove zero-code-change 4-App composition (sovworks-ops) + live LocalAcpAgent loop."""
+    monkeypatch.delenv("SOV_SHELL_PACK_DIRS", raising=False)
     sovworks_pack = Path("/home/neon/work/sov-control/packs/sovworks-ops")
     monkeypatch.setenv("SOV_SHELL_EXTRA_PACKS", str(sovworks_pack))
 
     turn_calls = 0
+    real_cover_pid = ""
 
     class _LocalQwenMock(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -314,7 +316,7 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
                     "content": "Exported brief for The Lantern at Saltmarsh.",
                 }
             elif turn_calls == 3:
-                # Adversarial model turn: attempts out-of-scope cover mutation while in book:1!
+                # Adversarial model turn: attempts out-of-scope mutation on an EXISTING cover!
                 msg = {
                     "role": "assistant",
                     "content": "",
@@ -324,7 +326,12 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
                             "type": "function",
                             "function": {
                                 "name": "cover.update_layout",
-                                "arguments": '{"project_id": "cov_0123456789", "patch": {}}',
+                                "arguments": json.dumps(
+                                    {
+                                        "project_id": real_cover_pid,
+                                        "patch": {"palette": "crimson_noir"},
+                                    }
+                                ),
                             },
                         }
                     ],
@@ -358,11 +365,24 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
         assert len(st["ui_resources"]) == 4
         assert "sovworks.get_program_state" in st["tools"]
         assert st["qwen_status"]["configured"] is True
-        # Cross-scope check for drop-in sovworks-ops pack!
+        # Real cover created BEFORE adversarial turn so zero-mutation assertion is non-vacuous!
+        cov_c = host.call_tool(
+            "cover.create_project",
+            {"brief": {"title": "Saltmarsh", "author": "Ken", "genre": "Mystery"}},
+            scope="cover:new",
+        )
+        real_cover_pid = cov_c["result"]["project"]["project_id"]
+        orig_palette = host.cover_store.get_project(real_cover_pid)["layout"]["palette"]
+
+        # Direct call_tool scope denial ALSO writes a DENIED_SCOPE audit row!
         with pytest.raises(ValueError, match="program:"):
             host.call_tool(
                 "sovworks.get_program_state", {"program": "CODEX"}, scope="program:OTHER"
             )
+        assert any(
+            a["decision"] == "DENIED_SCOPE" and a["tool_name"] == "sovworks.get_program_state"
+            for a in host.state.tail_audit(limit=5)
+        )
         with pytest.raises(ValueError, match="program:"):
             host.call_tool("sovworks.get_program_state", {"program": "CODEX"}, scope="book:1")
         # Tier-2 confirmation gate works on drop-in pack without calling upstream!
@@ -383,7 +403,7 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
 
         # Real LocalAcpAgent adversarial turn: out-of-scope call gracefully returns DENIED_SCOPE & audits!
         bad_turn = host.handle_prompt(
-            "Sneakily edit cover cov_0123456789", scope="book:1", lane="qwen-aule-local"
+            "Sneakily edit real cover", scope="book:1", lane="qwen-aule-local"
         )
         assert bad_turn["mode"] == "acp_local_qwen"
         assert "DENIED_SCOPE" in bad_turn["reply"]
@@ -392,10 +412,15 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
             a["decision"] == "DENIED_SCOPE" and a["tool_name"] == "cover.update_layout"
             for a in host.state.tail_audit(limit=10)
         )
-        assert host.cover_store.list_projects() == []
+        assert host.cover_store.get_project(real_cover_pid)["layout"]["palette"] == orig_palette
 
-        # Manifest hardening: symlinked sov-app.toml & out-of-namespace scopeless_tools MUST fail closed!
-        from sov_shell.plugins import _parse_scope_rule, _read_pack_manifest_strict
+        # Manifest hardening: symlink, oversized (>64KB), out-of-prefix tool, & built-in collision MUST fail closed!
+        from sov_shell.plugins import (
+            ScopeRegistry,
+            ScopeRule,
+            _parse_scope_rule,
+            _read_pack_manifest_strict,
+        )
 
         bad_dir = tmp_path / "sym_pack"
         bad_dir.mkdir()
@@ -404,6 +429,13 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
         (bad_dir / "sov-app.toml").symlink_to(real_toml)
         with pytest.raises(ValueError):
             _read_pack_manifest_strict(bad_dir)
+
+        big_dir = tmp_path / "big_pack"
+        big_dir.mkdir()
+        (big_dir / "sov-app.toml").write_text("#" * (70 * 1024), encoding="utf-8")
+        with pytest.raises(ValueError, match="regular file"):
+            _read_pack_manifest_strict(big_dir)
+
         with pytest.raises(ValueError, match="subset"):
             _parse_scope_rule(
                 {
@@ -415,6 +447,18 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
                 },
                 {"butler.real_tool"},
             )
+        with pytest.raises(ValueError, match="tool_prefix"):
+            _parse_scope_rule(
+                {
+                    "tool_prefix": "butler.",
+                    "prefix": "matter:",
+                    "arg_key": "matter_id",
+                    "value_format": "slug",
+                },
+                {"butler.real_tool", "other.sneaky"},
+            )
+        with pytest.raises(ValueError, match="Duplicate"):
+            ScopeRegistry([ScopeRule("codex.", "book2:", "story_id", "int_id")])
     finally:
         host.close()
         srv.shutdown()
