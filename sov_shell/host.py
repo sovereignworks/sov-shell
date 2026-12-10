@@ -46,7 +46,9 @@ _MAX_CACHED_SESSIONS = 64
 
 def _default_pack_roots() -> tuple[Path, ...]:
     raw_root = os.environ.get("SOV_REPOS_ROOT", "").strip()
-    root = Path(raw_root).expanduser().resolve() if raw_root else Path(__file__).resolve().parents[2]
+    root = (
+        Path(raw_root).expanduser().resolve() if raw_root else Path(__file__).resolve().parents[2]
+    )
     return (
         root / "the-infinite-codex" / "packs" / "codex-sage",
         root / "sov-cover" / "packs" / "cover-studio",
