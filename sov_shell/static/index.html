@@ -93,11 +93,10 @@
   <main id="pane-workspace">
     <div class="card">
       <h3>Cross-App Pipeline (Every Button = PolicyGateway Command)</h3>
-      <div class="pipe-grid">
+      <div id="pipeGrid" class="pipe-grid">
         <button id="btnRunPipeline" class="primary" type="button">1-4. Run Book → Cover → Gate</button>
         <button id="btnRequestRelease" type="button">5. Request KDP Release (Tier-2)</button>
         <button id="btnGoogleArt" type="button">Google Imagen Art (Tier-2)</button>
-        <button id="btnSyncFactory" type="button" style="display:none;">Sync SovWorks Factory</button>
       </div>
       <div id="pipelineLog" style="font-size:12px;color:var(--muted);margin-top:8px;">Ready. Click "1-4. Run Book → Cover → Gate" to chain CODEX → Publishing → Cover Studio live.</div>
     </div>
@@ -105,9 +104,9 @@
     <div class="card">
       <h3>Live Sandboxed MCP Apps Widgets (Opaque-Origin ui:// AppBridge)</h3>
       <div id="widgetGrid" class="widget-grid">
-        <iframe id="w-codex" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/codex-sage/story-card" title="CODEX Widget"></iframe>
-        <iframe id="w-cover" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/cover-studio/preview" title="Cover Studio Widget"></iframe>
-        <iframe id="w-publish" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/publish-desk/release-card" title="Publish Desk Widget"></iframe>
+        <iframe id="w-codex" data-uri="ui://codex-sage/story-card" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/codex-sage/story-card" title="CODEX Widget"></iframe>
+        <iframe id="w-cover" data-uri="ui://cover-studio/preview" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/cover-studio/preview" title="Cover Studio Widget"></iframe>
+        <iframe id="w-publish" data-uri="ui://publish-desk/release-card" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/publish-desk/release-card" title="Publish Desk Widget"></iframe>
       </div>
     </div>
 
@@ -149,23 +148,20 @@
 
 <script>
 const CSRF_TOKEN = "__SOV_SHELL_TOKEN__";
-const state = { storyId: 1, coverPid: null, releaseId: "rel_saltmarsh_shell", stageCs: null, brief: null, chapters: null, coverPkg: null, program: "CODEX" };
+const state = { storyId: 1, coverPid: null, releaseId: "rel_saltmarsh_shell", stageCs: null, brief: null, chapters: null, coverPkg: null };
 const widgetReady = new Map();
 const pendingWidgetPayloads = new Map();
 const mountedExtraUris = new Set();
+const renderedActions = new Set();
+let dynamicWidgetRules = {};
 
-const _PROG_RE = /^[A-Z0-9][A-Z0-9_-]{1,23}$/;
 const _URI_SEG_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 
-// Strict per-widget allowlist: sandboxed iframes are bound strictly to host-tracked scope!
-const WIDGET_RULES = {
-  "w-codex": { tools: new Set(["codex.undo"]), scopeFn: () => `book:${state.storyId}` },
-  "w-cover": { tools: new Set(["cover.undo"]), scopeFn: () => (state.coverPid ? `cover:${state.coverPid}` : null) },
-  "w-publish": { tools: new Set(["publish.undo"]), scopeFn: () => `release:${state.releaseId}` },
-  "w-sovworks": {
-    tools: new Set(["sovworks.get_program_state"]),
-    scopeFn: () => (_PROG_RE.test(state.program) ? `program:${state.program}` : null),
-  },
+// Built-in widget allowlists; drop-in plugin widget allowlists load declaratively from pack-hashed sov-app.toml!
+const BUILTIN_WIDGET_RULES = {
+  "ui://codex-sage/story-card": { tools: new Set(["codex.undo"]), scopeFn: () => `book:${state.storyId}` },
+  "ui://cover-studio/preview": { tools: new Set(["cover.undo"]), scopeFn: () => (state.coverPid ? `cover:${state.coverPid}` : null) },
+  "ui://publish-desk/release-card": { tools: new Set(["publish.undo"]), scopeFn: () => `release:${state.releaseId}` },
 };
 
 function esc(v) {
@@ -199,9 +195,16 @@ async function apiPost(url, payload) {
   return data;
 }
 
-function findFrameId(win) {
+function findFrameByWindow(win) {
   for (const frame of document.querySelectorAll("iframe.mcp-widget")) {
-    if (frame.contentWindow === win) return frame.id;
+    if (frame.contentWindow === win) return frame;
+  }
+  return null;
+}
+
+function findFrameByUri(uri) {
+  for (const frame of document.querySelectorAll("iframe.mcp-widget")) {
+    if (frame.dataset.uri === uri) return frame;
   }
   return null;
 }
@@ -209,8 +212,22 @@ function findFrameId(win) {
 function notifyWidget(frameId, structuredContent) {
   const frame = document.getElementById(frameId);
   if (!frame || !frame.contentWindow) return;
-  if (!widgetReady.get(frameId)) {
-    pendingWidgetPayloads.set(frameId, structuredContent);
+  const uri = frame.dataset.uri || frameId;
+  if (!widgetReady.get(uri)) {
+    pendingWidgetPayloads.set(uri, structuredContent);
+    return;
+  }
+  frame.contentWindow.postMessage(
+    { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent } },
+    "*"
+  );
+}
+
+function notifyWidgetByUri(uri, structuredContent) {
+  const frame = findFrameByUri(uri);
+  if (!frame || !frame.contentWindow) return;
+  if (!widgetReady.get(uri)) {
+    pendingWidgetPayloads.set(uri, structuredContent);
     return;
   }
   frame.contentWindow.postMessage(
@@ -220,11 +237,7 @@ function notifyWidget(frameId, structuredContent) {
 }
 
 function mountExtraWidgets(uiResources) {
-  const builtin = new Set([
-    "ui://codex-sage/story-card",
-    "ui://cover-studio/preview",
-    "ui://publish-desk/release-card",
-  ]);
+  const builtin = new Set(Object.keys(BUILTIN_WIDGET_RULES));
   const grid = document.getElementById("widgetGrid");
   for (const res of uiResources || []) {
     const uri = String(res.uri || "");
@@ -233,7 +246,8 @@ function mountExtraWidgets(uiResources) {
     if (parts.length !== 2 || !_URI_SEG_RE.test(parts[0]) || !_URI_SEG_RE.test(parts[1])) continue;
     mountedExtraUris.add(uri);
     const frame = document.createElement("iframe");
-    frame.id = uri === "ui://sovworks-ops/factory-board" ? "w-sovworks" : `w-extra-${mountedExtraUris.size}`;
+    frame.id = `w-plugin-${parts[0]}-${parts[1]}`;
+    frame.dataset.uri = uri;
     frame.className = "mcp-widget";
     frame.setAttribute("sandbox", "allow-scripts");
     frame.src = `/api/ui/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
@@ -242,10 +256,52 @@ function mountExtraWidgets(uiResources) {
   }
 }
 
-// Strict AppBridge: authenticates by exact ev.source iframe identity + per-widget tool allowlist!
+function mountQuickActions(actions) {
+  const grid = document.getElementById("pipeGrid");
+  for (const act of actions || []) {
+    const key = `${act.target_uri}::${act.tool}::${act.label}`;
+    if (renderedActions.has(key)) continue;
+    renderedActions.add(key);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "plugin-action";
+    btn.dataset.tool = String(act.tool || "");
+    btn.textContent = String(act.label || act.tool);
+    btn.addEventListener("click", async () => {
+      const logEl = document.getElementById("pipelineLog");
+      try {
+        const res = await apiPost("/api/tool", {
+          tool: act.tool,
+          scope: act.scope || "",
+          lane: document.getElementById("laneSelect").value,
+          arguments: act.args || {},
+        });
+        if (act.target_uri) notifyWidgetByUri(act.target_uri, res.gateway);
+        renderStatus(res.status);
+        logEl.textContent = `Plugin action "${act.label}" completed (${res.gateway.status || "OK"}).`;
+      } catch (err) {
+        logEl.textContent = `Plugin action error: ${err.message}`;
+      }
+    });
+    grid.appendChild(btn);
+  }
+}
+
+function resolveWidgetRule(uri) {
+  if (BUILTIN_WIDGET_RULES[uri]) return BUILTIN_WIDGET_RULES[uri];
+  const dyn = dynamicWidgetRules[uri];
+  if (!dyn) return null;
+  return {
+    tools: new Set(dyn.allowed_tools || []),
+    scopeFn: () => dyn.default_scope || "",
+  };
+}
+
+// Strict AppBridge: authenticates by exact ev.source iframe identity + declarative per-widget allowlist!
 window.addEventListener("message", async (ev) => {
-  const frameId = findFrameId(ev.source);
-  if (!frameId || !ev.data || ev.data.jsonrpc !== "2.0") return;
+  const frame = findFrameByWindow(ev.source);
+  if (!frame || !ev.data || ev.data.jsonrpc !== "2.0") return;
+  const uri = frame.dataset.uri || frame.id;
   const msg = ev.data;
   if (msg.method === "ui/initialize") {
     ev.source.postMessage(
@@ -254,7 +310,7 @@ window.addEventListener("message", async (ev) => {
         id: msg.id,
         result: {
           protocolVersion: "2025-11-21",
-          hostInfo: { name: "sov-shell", version: "0.2.0" },
+          hostInfo: { name: "sov-shell", version: "0.3.0" },
           hostCapabilities: { tools: {} },
           hostContext: { app: "sov-shell" },
         },
@@ -264,20 +320,20 @@ window.addEventListener("message", async (ev) => {
     return;
   }
   if (msg.method === "ui/notifications/initialized") {
-    widgetReady.set(frameId, true);
-    if (pendingWidgetPayloads.has(frameId)) {
-      const queued = pendingWidgetPayloads.get(frameId);
-      pendingWidgetPayloads.delete(frameId);
-      notifyWidget(frameId, queued);
+    widgetReady.set(uri, true);
+    if (pendingWidgetPayloads.has(uri)) {
+      const queued = pendingWidgetPayloads.get(uri);
+      pendingWidgetPayloads.delete(uri);
+      notifyWidgetByUri(uri, queued);
     }
     return;
   }
   if (msg.method === "tools/call" && msg.params && msg.params.name) {
-    const rule = WIDGET_RULES[frameId];
+    const rule = resolveWidgetRule(uri);
     const tname = String(msg.params.name);
     const targs = msg.params.arguments || {};
     const scope = rule ? rule.scopeFn(targs) : null;
-    if (!rule || !rule.tools.has(tname) || !scope) {
+    if (!rule || !rule.tools.has(tname) || scope === null) {
       ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Disallowed widget tool" } }, "*");
       return;
     }
@@ -292,7 +348,7 @@ window.addEventListener("message", async (ev) => {
         { jsonrpc: "2.0", id: msg.id, result: { structuredContent: resp.gateway, isError: !resp.gateway.ok } },
         "*"
       );
-      addMsg("bot", `Widget [${frameId}] executed ${tname} (${resp.gateway.status || "OK"}).`);
+      addMsg("bot", `Widget [${frame.id}] executed ${tname} (${resp.gateway.status || "OK"}).`);
       renderStatus(resp.status);
     } catch (err) {
       ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: String(err.message || err) } }, "*");
@@ -335,10 +391,10 @@ function renderStatus(st) {
     qb.className = "pill muted";
   }
 
+  dynamicWidgetRules = st.widget_rules || {};
   mountExtraWidgets(st.ui_resources);
+  mountQuickActions(st.quick_actions);
   renderPacks(st);
-  const hasFactory = (st.tools || []).includes("sovworks.get_program_state");
-  document.getElementById("btnSyncFactory").style.display = hasFactory ? "inline-block" : "none";
 
   const aList = document.getElementById("approvalsList");
   aList.replaceChildren();
@@ -453,53 +509,36 @@ document.getElementById("btnRunPipeline").addEventListener("click", async () => 
   }
 });
 
-document.getElementById("btnSyncFactory").addEventListener("click", async () => {
-  const lane = document.getElementById("laneSelect").value;
-  const logEl = document.getElementById("pipelineLog");
-  try {
-    const lRes = await apiPost("/api/tool", { tool: "sovworks.list_programs", scope: "", lane, arguments: {} });
-    const lRaw = lRes.gateway.result || {};
-    const lData = lRaw.structuredContent || lRaw;
-    const progs = lData.programs || [];
-    if (progs.length && progs[0].program) state.program = String(progs[0].program);
-    const pRes = await apiPost("/api/tool", {
-      tool: "sovworks.get_program_state",
-      scope: `program:${state.program}`,
-      lane,
-      arguments: { program: state.program },
-    });
-    const pRaw = pRes.gateway.result || {};
-    const pData = pRaw.structuredContent || pRaw;
-    notifyWidget("w-sovworks", pRes.gateway);
-    renderStatus(pRes.status);
-    logEl.textContent = `SovWorks Factory synced: ${state.program} in phase ${pData.phase || "UNKNOWN"}.`;
-  } catch (err) {
-    logEl.textContent = `Factory sync error: ${err.message}`;
-  }
-});
-
 document.getElementById("btnRequestRelease").addEventListener("click", async () => {
   if (!state.stageCs) return;
-  const res = await apiPost("/api/tool", {
-    tool: "publish.assemble_release",
-    scope: `release:${state.releaseId}`,
-    lane: document.getElementById("laneSelect").value,
-    arguments: { release_id: state.releaseId, expected_changeset_id: state.stageCs },
-  });
-  renderStatus(res.status);
-  addMsg("bot", `Requested Tier-2 release export -> ticket ${res.gateway.ticket_id} added to Approvals Inbox.`);
+  try {
+    const res = await apiPost("/api/tool", {
+      tool: "publish.assemble_release",
+      scope: `release:${state.releaseId}`,
+      lane: document.getElementById("laneSelect").value,
+      arguments: { release_id: state.releaseId, expected_changeset_id: state.stageCs },
+    });
+    renderStatus(res.status);
+    addMsg("bot", `Requested Tier-2 release export -> ticket ${res.gateway.ticket_id} added to Approvals Inbox.`);
+  } catch (err) {
+    addMsg("bot", `Release request error: ${err.message}`);
+  }
 });
 
 document.getElementById("btnGoogleArt").addEventListener("click", async () => {
   if (!state.coverPid) return;
-  const res = await apiPost("/api/tool", {
-    tool: "cover.generate_art_google",
-    scope: `cover:${state.coverPid}`,
-    lane: document.getElementById("laneSelect").value,
-    arguments: { project_id: state.coverPid, prompt: "Misty coastal lantern over granite pier, oil painting" },
-  });
-  renderStatus(res.status);
-  addMsg("bot", `Requested Tier-2 Google Imagen art -> ticket ${res.gateway.ticket_id} added to Approvals Inbox.`);
+  try {
+    const res = await apiPost("/api/tool", {
+      tool: "cover.generate_art_google",
+      scope: `cover:${state.coverPid}`,
+      lane: document.getElementById("laneSelect").value,
+      arguments: { project_id: state.coverPid, prompt: "Misty coastal lantern over granite pier, oil painting" },
+    });
+    renderStatus(res.status);
+    addMsg("bot", `Requested Tier-2 Google Imagen art -> ticket ${res.gateway.ticket_id} added to Approvals Inbox.`);
+  } catch (err) {
+    addMsg("bot", `Google Art request error: ${err.message}`);
+  }
 });
 
 document.getElementById("sendBtn").addEventListener("click", async () => {
@@ -508,9 +547,13 @@ document.getElementById("sendBtn").addEventListener("click", async () => {
   if (!msg) return;
   input.value = "";
   addMsg("user", msg);
-  const res = await apiPost("/api/prompt", { message: msg, scope: `book:${state.storyId}`, lane: document.getElementById("laneSelect").value });
-  addMsg("bot", res.turn.reply);
-  renderStatus(res.status);
+  try {
+    const res = await apiPost("/api/prompt", { message: msg, scope: `book:${state.storyId}`, lane: document.getElementById("laneSelect").value });
+    addMsg("bot", res.turn.reply);
+    renderStatus(res.status);
+  } catch (err) {
+    addMsg("bot", `Error: ${err.message}`);
+  }
 });
 
 async function boot() {
