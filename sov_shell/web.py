@@ -95,6 +95,8 @@ def _check_mutation_auth(
 def _run_or_http(fn: Any) -> Any:
     try:
         return fn()
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except ValueError as exc:

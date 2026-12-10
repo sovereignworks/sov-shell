@@ -26,14 +26,18 @@ from codex_app.services.mcp_handlers import build_codex_tool_handlers
 from codex_app.services.scene_prose import save_prose
 from sov_cover.mcp_server import build_tool_handlers as build_cover_handlers
 from sov_cover.store import CoverStore
-from sov_expert.acp import LocalAcpAgent
 from sov_expert.compose import compose_packs
-from sov_expert.config import LocalBrokerConfig
-from sov_expert.gateway import PolicyGateway, canonical_args
+from sov_expert.config import RouterConfig, SubscriptionDisabledError, load_router_config
+from sov_expert.gateway import PolicyGateway
 from sov_expert.state import StateStore
 from sov_pub_kit.sov_bridge import PublishDeskStore, build_publish_tool_handlers
 
-from sov_shell.plugins import ScopeRegistry, load_pack_metadata
+from sov_shell.acp_bridge import (
+    ScopedGatewayProxy,
+    run_local_qwen_turn,
+    run_subscription_acp_turn,
+)
+from sov_shell.plugins import load_pack_metadata
 
 ALLOWED_LANES = frozenset({"qwen-aule-local", "claude-opus-5-5", "codex-5-4", "agy"})
 _MAX_CACHED_SESSIONS = 64
@@ -62,117 +66,6 @@ def _resolve_pack_dirs(pack_dirs: Sequence[str | Path] | None = None) -> list[Pa
         if p.strip()
     ]
     return base + extra
-
-
-class _ScopedGatewayProxy:
-    """Enforces ScopeRegistry under host lock with audited structured denials for LocalAcpAgent & MCP."""
-
-    def __init__(
-        self,
-        gateway: PolicyGateway,
-        state: StateStore,
-        scopes: ScopeRegistry,
-        lock: threading.RLock,
-    ) -> None:
-        self._gateway = gateway
-        self._state = state
-        self._scopes = scopes
-        self._lock = lock
-
-    def audit_scope_denial(
-        self, session_id: str, lane: str, tool_name: str, args: dict[str, Any], scope: str, msg: str
-    ) -> None:
-        _, digest = canonical_args(args)
-        self._state.record_audit(
-            expert_id=self._gateway.pack.expert_id,
-            scope=scope,
-            session_id=session_id,
-            lane=lane,
-            tool_name=tool_name,
-            data_class="scope_guard",
-            decision="DENIED_SCOPE",
-            args_sha256=digest,
-            detail=msg[:240],
-        )
-
-    def call_tool(
-        self,
-        tool_name: str,
-        args: dict[str, Any],
-        *,
-        session_id: str,
-        lane: str,
-        confirmation_ticket_id: str | None = None,
-    ) -> dict[str, Any]:
-        with self._lock:
-            sess = self._state.get_session(session_id)
-            scope = str(sess.get("scope") or "")
-            try:
-                self._scopes.validate_call(tool_name, args, scope)
-            except ValueError as exc:
-                self.audit_scope_denial(session_id, lane, tool_name, args, scope, str(exc))
-                return {"ok": False, "status": "DENIED_SCOPE", "error": str(exc)}
-            return self._gateway.call_tool(
-                tool_name,
-                args,
-                session_id=session_id,
-                lane=lane,
-                confirmation_ticket_id=confirmation_ticket_id,
-            )
-
-    def handle_mcp_request(self, raw: str, *, session_id: str, lane: str) -> str | None:
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            return json.dumps(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
-            )
-        if not isinstance(parsed, dict):
-            return json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": None,
-                    "error": {"code": -32600, "message": "JSON-RPC payload must be an object"},
-                }
-            )
-        with self._lock:
-            if parsed.get("method") == "tools/call":
-                raw_params = parsed.get("params")
-                params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
-                tname = str(params.get("name") or "")
-                raw_args = params.get("arguments")
-                args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
-                scope = ""
-                try:
-                    sess = self._state.get_session(session_id)
-                    scope = str(sess.get("scope") or "")
-                    self._scopes.validate_call(tname, args, scope)
-                except (KeyError, ValueError) as exc:
-                    if isinstance(exc, ValueError):
-                        self.audit_scope_denial(session_id, lane, tname, args, scope, str(exc))
-                    return json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": parsed.get("id"),
-                            "error": {"code": -32602, "message": str(exc)},
-                        }
-                    )
-                parsed["params"] = {"name": tname, "arguments": args}
-            return self._gateway.handle_mcp_request(
-                json.dumps(parsed), session_id=session_id, lane=lane
-            )
-
-    def list_tools(self) -> list[dict[str, Any]]:
-        with self._lock:
-            return self._gateway.list_tools()
-
-    def list_resources(self) -> list[dict[str, Any]]:
-        with self._lock:
-            return self._gateway.list_resources()
-
-    def close(self) -> None:
-        with self._lock:
-            self._gateway.close()
 
 
 def _seed_demo_novel(sf: Any) -> tuple[int, int]:
@@ -253,14 +146,21 @@ class MegaAppHost:
         pack_dirs: Sequence[str | Path] | None = None,
         seed_demo: bool = True,
         qwen_base_url: str | None = None,
-        qwen_model: str = "qwen4",
+        qwen_model: str = "qwen4-35b-a3b",
+        router: RouterConfig | None = None,
+        router_config_path: str | Path | None = None,
     ) -> None:
         self.data_dir = Path(data_dir).resolve()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self.pack_dirs = _resolve_pack_dirs(pack_dirs)
         self.pack = compose_packs(self.pack_dirs)
-        self.pack_manifests, self.scopes = load_pack_metadata(self.pack_dirs)
+        self.pack_manifests, self.scopes, self.widget_rules, self.quick_actions = (
+            load_pack_metadata(self.pack_dirs)
+        )
+        cfg_path = router_config_path or os.environ.get("SOV_SHELL_ROUTER_CONFIG") or None
+        self.router = router or load_router_config(cfg_path)
+        self._allowed_lanes = ALLOWED_LANES | frozenset(self.router.subscription_lanes)
 
         codex_url = f"sqlite:///{self.data_dir / 'codex.sqlite'}"
         self.codex_engine = codex_db.make_engine(codex_url)
@@ -290,8 +190,9 @@ class MegaAppHost:
             handlers=self.handlers,
             changeset_verifier=self._verify_changeset,
         )
-        self.scoped_gateway = _ScopedGatewayProxy(self.gateway, self.state, self.scopes, self._lock)
+        self.scoped_gateway = ScopedGatewayProxy(self.gateway, self.state, self.scopes, self._lock)
         self._sessions: OrderedDict[str, str] = OrderedDict()
+        self._session_locks: dict[str, threading.RLock] = {}
         self.qwen_base_url = (qwen_base_url or os.environ.get("SOV_QWEN_BASE_URL") or "").strip()
         self.qwen_model = os.environ.get("SOV_QWEN_MODEL") or qwen_model
 
@@ -320,9 +221,27 @@ class MegaAppHost:
             return self.pub_store.verify_applied(changeset_id, scope)
         return False
 
-    def session_for(self, scope: str, *, lane: str = "qwen-aule-local") -> str:
-        if lane not in ALLOWED_LANES:
+    def _check_lane_enabled(self, lane: str) -> None:
+        if lane == "qwen-aule-local":
+            return
+        if lane not in self._allowed_lanes:
             raise ValueError(f"Unsupported lane: {lane!r}")
+        if (
+            lane not in self.router.subscription_lanes
+            or lane not in self.router.enabled_subscriptions
+        ):
+            raise SubscriptionDisabledError(
+                f"Subscription lane {lane!r} is disabled (enabled_subscriptions={list(self.router.enabled_subscriptions)})"
+            )
+
+    def _session_lock(self, sid: str) -> threading.RLock:
+        with self._lock:
+            return self._session_locks.setdefault(sid, threading.RLock())
+
+    def session_for(
+        self, scope: str, *, lane: str = "qwen-aule-local", update_lane: bool = True
+    ) -> str:
+        self._check_lane_enabled(lane)
         self.scopes.validate_scope_syntax(scope)
         with self._lock:
             sid = self._sessions.get(scope)
@@ -339,7 +258,7 @@ class MegaAppHost:
                     self._sessions.popitem(last=False)
             else:
                 self._sessions.move_to_end(scope)
-                if self.state.get_session(sid).get("active_lane") != lane:
+                if update_lane and self.state.get_session(sid).get("active_lane") != lane:
                     self.state.update_session_lane(sid, lane)
             return sid
 
@@ -352,8 +271,7 @@ class MegaAppHost:
         lane: str = "qwen-aule-local",
         confirmation_ticket_id: str | None = None,
     ) -> dict[str, Any]:
-        if lane not in ALLOWED_LANES:
-            raise ValueError(f"Unsupported lane: {lane!r}")
+        self._check_lane_enabled(lane)
         with self._lock:
             try:
                 self.scopes.validate_call(tool_name, args, scope)
@@ -362,7 +280,10 @@ class MegaAppHost:
                     "direct", lane, tool_name, args, scope, str(exc)
                 )
                 raise
-            sid = self.session_for(scope, lane=lane)
+            sid = self.session_for(scope, lane=lane, update_lane=False)
+        with self._session_lock(sid), self._lock:
+            if self.state.get_session(sid).get("active_lane") != lane:
+                self.state.update_session_lane(sid, lane)
             return self.gateway.call_tool(
                 tool_name,
                 args,
@@ -373,7 +294,7 @@ class MegaAppHost:
 
     def read_ui_resource(self, uri: str, *, scope: str = "") -> str:
         with self._lock:
-            sid = self.session_for(scope, lane="qwen-aule-local")
+            sid = self.session_for(scope, lane="qwen-aule-local", update_lane=False)
             raw = self.gateway.handle_mcp_request(
                 json.dumps(
                     {"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": uri}}
@@ -430,40 +351,50 @@ class MegaAppHost:
             return {"ticket": resolved, "execution": execution}
 
     def handle_prompt(
-        self, message: str, *, scope: str = "", lane: str = "qwen-aule-local"
+        self,
+        message: str,
+        *,
+        scope: str = "",
+        lane: str = "qwen-aule-local",
+        confirmation_ticket_id: str | None = None,
+        ro_files: tuple[Path, ...] = (),
+        allowed_ro_roots: tuple[Path, ...] = (),
     ) -> dict[str, Any]:
-        """Run a user prompt via local Qwen ACP (network outside lock) or deterministic shell router."""
-        if lane not in ALLOWED_LANES:
-            raise ValueError(f"Unsupported lane: {lane!r}")
-        with self._lock:
-            prev_lane = (
-                str(self.state.get_session(self._sessions[scope]).get("active_lane"))
-                if scope in self._sessions
-                else lane
-            )
-            sid = self.session_for(scope, lane=lane)
-            handoff_brief = self.state.build_handoff_brief(sid) if lane != prev_lane else ""
-            qwen_url, qwen_model = self.qwen_base_url, self.qwen_model
-        if qwen_url and lane == "qwen-aule-local":
-            agent = LocalAcpAgent(
-                pack=self.pack,
-                state=self.state,
-                gateway=self.scoped_gateway,  # type: ignore[arg-type]
-                broker=LocalBrokerConfig(base_url=qwen_url, model=qwen_model),
-                lane_id=lane,
-            )
-            res = agent.handle_rpc(
-                "session/prompt",
-                {"sessionId": sid, "prompt": [{"type": "text", "text": message}]},
-            )
-            return {
-                "lane": lane,
-                "mode": "acp_local_qwen",
-                "handoff_brief": handoff_brief,
-                "reply": str(res.get("reply") or ""),
-                "tool_result": res,
-            }
-        with self._lock:
+        """Run prompt via local Qwen ACP, fail-closed sandboxed subscription ACP, or local fallback."""
+        self._check_lane_enabled(lane)
+        sid = self.session_for(scope, lane=lane, update_lane=False)
+        with self._session_lock(sid):
+            if lane != "qwen-aule-local":
+                return run_subscription_acp_turn(
+                    pack=self.pack,
+                    state=self.state,
+                    scoped_gateway=self.scoped_gateway,
+                    router=self.router,
+                    session_id=sid,
+                    lane=lane,
+                    message=message,
+                    confirmation_ticket_id=confirmation_ticket_id,
+                    ro_files=ro_files,
+                    allowed_ro_roots=allowed_ro_roots,
+                )
+            with self._lock:
+                prev_lane = str(self.state.get_session(sid).get("active_lane") or lane)
+                handoff_brief = self.state.build_handoff_brief(sid) if lane != prev_lane else ""
+                if lane != prev_lane:
+                    self.state.update_session_lane(sid, lane)
+                qwen_url, qwen_model = self.qwen_base_url, self.qwen_model
+            if qwen_url:
+                return run_local_qwen_turn(
+                    pack=self.pack,
+                    state=self.state,
+                    scoped_gateway=self.scoped_gateway,
+                    session_id=sid,
+                    lane=lane,
+                    message=message,
+                    qwen_url=qwen_url,
+                    qwen_model=qwen_model,
+                    handoff_brief=handoff_brief,
+                )
             return self._route_deterministic(
                 message, scope=scope, lane=lane, sid=sid, handoff_brief=handoff_brief
             )
@@ -510,8 +441,10 @@ class MegaAppHost:
     def _route_deterministic(
         self, message: str, *, scope: str, lane: str, sid: str, handoff_brief: str
     ) -> dict[str, Any]:
-        self.state.append_turn(sid, "user", lane, message)
-        tool_name, args, eff_scope = self._plan_deterministic_call(message, scope)
+        with self._lock:
+            self.state.append_turn(sid, "user", lane, message)
+            tool_name, args, eff_scope = self._plan_deterministic_call(message, scope)
+        # Never hold self._lock while invoking call_tool (preserves strict session_lock -> host_lock order).
         out = self.call_tool(tool_name, args, scope=eff_scope, lane=lane)
         status = str(out.get("status") or "")
         if status == "REQUIRES_CONFIRMATION":
@@ -520,9 +453,10 @@ class MegaAppHost:
             reply = f"[{lane}] Executed {tool_name} ({status})."
         else:
             reply = f"[{lane}] {tool_name} returned {status}: {out.get('error', '')}"
-        self.state.append_turn(
-            sid, "assistant", lane, reply, tool_calls=[{"tool": tool_name, "status": status}]
-        )
+        with self._lock:
+            self.state.append_turn(
+                sid, "assistant", lane, reply, tool_calls=[{"tool": tool_name, "status": status}]
+            )
         return {
             "lane": lane,
             "mode": "deterministic_router",
@@ -541,6 +475,9 @@ class MegaAppHost:
                 "composed_expert_id": self.pack.expert_id,
                 "pack_sha256": self.pack.pack_sha256[:16],
                 "packs": self.pack_manifests,
+                "widget_rules": self.widget_rules,
+                "quick_actions": self.quick_actions,
+                "enabled_subscriptions": list(self.router.enabled_subscriptions),
                 "qwen_configured": bool(self.qwen_base_url),
                 "qwen_status": {
                     "configured": bool(self.qwen_base_url),

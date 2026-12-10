@@ -1,17 +1,16 @@
-"""Declarative SOV App manifest & fail-closed scope registry for mounted packs."""
+"""Declarative SOV App manifest, [widget] AppBridge rules, & fail-closed ScopeRegistry."""
 
 from __future__ import annotations
 
-import os
 import re
-import stat
-import tomllib
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sov_expert.pack import ExpertPack, load_pack
+from sov_expert.check_pack import read_pack_manifest_strict
+from sov_expert.pack import BUILTIN_TOOL_NAMES, ExpertPack, load_pack
 
 _VALUE_FORMATS: dict[str, re.Pattern[str]] = {
     "int_id": re.compile(r"^[1-9][0-9]{0,9}$"),
@@ -19,12 +18,25 @@ _VALUE_FORMATS: dict[str, re.Pattern[str]] = {
     "program_code": re.compile(r"^[A-Z0-9][A-Z0-9_-]{1,23}$"),
     "cover_id": re.compile(r"^cov_[a-f0-9]{10}$"),
 }
+_SCOPE_VALUE_FORMATS: dict[str, re.Pattern[str]] = {
+    **_VALUE_FORMATS,
+    # StateStore.normalize_scope() lowercases persisted session scopes (e.g. program:CODEX -> program:codex).
+    "program_code": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{1,23}$"),
+}
 _PREFIX_RE = re.compile(r"^[a-z][a-z0-9_]{1,23}:$")
 _TOOL_PREFIX_RE = re.compile(r"^[a-z][a-z0-9_]{1,23}\.$")
-_ARG_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
+_ARG_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,23}\.[a-z][a-z0-9_]{1,47}$")
 _BOOK_OR_RELEASE_TOOLS = frozenset({"publish.compile_interior", "publish.compile_epub"})
-_MAX_MANIFEST_BYTES = 64 * 1024
+
+
+def _is_clean_label(val: Any) -> bool:
+    if not isinstance(val, str) or not val or val != val.strip() or len(val) > 48:
+        return False
+    return all(
+        unicodedata.category(ch) not in ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp") for ch in val
+    )
+
 
 _BUILTIN_META: dict[str, dict[str, Any]] = {
     "codex-sage": {
@@ -96,20 +108,32 @@ class ScopeRegistry:
         for rule in self._rules:
             if scope.startswith(rule.prefix):
                 val = scope[len(rule.prefix) :]
-                if _VALUE_FORMATS[rule.value_format].fullmatch(val):
+                if _SCOPE_VALUE_FORMATS[rule.value_format].fullmatch(val):
                     return
                 raise ValueError(f"Invalid scope value for {rule.prefix}: {scope!r}")
         raise ValueError(f"Invalid work-product scope: {scope!r}")
 
     def _validate_rule_match(self, tool_name: str, args: dict[str, Any], scope: str) -> None:
         for rule in self._rules:
-            if tool_name.startswith(rule.tool_prefix):
-                expected = f"{rule.prefix}{args.get(rule.arg_key)}"
-                if not scope.startswith(rule.prefix) or expected != scope:
-                    raise ValueError(
-                        f"{tool_name} requires matching {rule.prefix}<{rule.arg_key}> scope"
-                    )
-                return
+            if not tool_name.startswith(rule.tool_prefix):
+                continue
+            if rule.arg_key not in args:
+                raise ValueError(f"{tool_name} missing required scope arg {rule.arg_key!r}")
+            val = args[rule.arg_key]
+            ok_type = (type(val) is int) if rule.value_format == "int_id" else isinstance(val, str)
+            if not ok_type or not _VALUE_FORMATS[rule.value_format].fullmatch(str(val)):
+                raise ValueError(f"{tool_name} invalid {rule.arg_key!r} for {rule.value_format!r}")
+            expected = f"{rule.prefix}{val}"
+            matched = (
+                scope.lower() == expected.lower()
+                if rule.value_format == "program_code"
+                else scope == expected
+            )
+            if not scope.startswith(rule.prefix) or not matched:
+                raise ValueError(
+                    f"{tool_name} requires matching {rule.prefix}<{rule.arg_key}> scope"
+                )
+            return
         raise ValueError(f"Tool {tool_name!r} has no scope binding")
 
     def validate_call(self, tool_name: str, args: dict[str, Any], scope: str) -> None:
@@ -132,28 +156,17 @@ class ScopeRegistry:
 
 
 def _read_pack_manifest_strict(pack_root: Path) -> dict[str, Any]:
-    """Read sov-app.toml strictly inside the hashed pack root using O_NOFOLLOW (fail closed on symlinks)."""
+    """Read sov-app.toml strictly inside the hashed pack root (returns {} only if absent)."""
     cand = pack_root.resolve() / "sov-app.toml"
     if not cand.exists() and not cand.is_symlink():
         return {}
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    try:
-        fd = os.open(str(cand), flags)
-    except OSError as exc:
-        raise ValueError(f"Cannot safely open pack manifest {cand.name}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > _MAX_MANIFEST_BYTES:
-            raise ValueError("Pack manifest must be a bounded regular file")
-        raw = os.read(fd, _MAX_MANIFEST_BYTES + 1)
-    finally:
-        os.close(fd)
-    if len(raw) > _MAX_MANIFEST_BYTES:
-        raise ValueError("Pack manifest exceeds max bytes")
-    return tomllib.loads(raw.decode("utf-8"))
+    data, _ = read_pack_manifest_strict(pack_root)
+    return data
 
 
-def _parse_scopeless_tools(raw_sl: Any, t_pref: str, pack_tools: set[str]) -> frozenset[str]:
+def _parse_scopeless_tools(
+    raw_sl: Any, t_pref: str, pack: ExpertPack, pack_tools: set[str]
+) -> frozenset[str]:
     if not isinstance(raw_sl, list) or not all(
         isinstance(x, str) and x.startswith(t_pref) and _TOOL_NAME_RE.fullmatch(x) for x in raw_sl
     ):
@@ -161,10 +174,13 @@ def _parse_scopeless_tools(raw_sl: Any, t_pref: str, pack_tools: set[str]) -> fr
     sl_set = frozenset(raw_sl)
     if not sl_set.issubset(pack_tools):
         raise ValueError("scopeless_tools must be a subset of tools declared by the pack")
+    for tname in sl_set:
+        if pack.policy.rules.get(tname) != "allow":
+            raise ValueError(f"scopeless tool {tname!r} must have 'allow' policy")
     return sl_set
 
 
-def _parse_scope_rule(raw_scope: Any, pack_tools: set[str]) -> ScopeRule | None:
+def _parse_scope_rule(raw_scope: Any, pack: ExpertPack, pack_tools: set[str]) -> ScopeRule | None:
     if raw_scope is None:
         return None
     if not isinstance(raw_scope, dict):
@@ -177,10 +193,77 @@ def _parse_scope_rule(raw_scope: Any, pack_tools: set[str]) -> ScopeRule | None:
         raise ValueError(f"Invalid [scope] prefixes: {t_pref!r}, {pref!r}")
     if not _ARG_KEY_RE.fullmatch(akey) or vfmt not in _VALUE_FORMATS:
         raise ValueError(f"Invalid [scope] arg_key/value_format: {akey!r}, {vfmt!r}")
-    sl_set = _parse_scopeless_tools(raw_scope.get("scopeless_tools") or [], t_pref, pack_tools)
+    sl_set = _parse_scopeless_tools(
+        raw_scope.get("scopeless_tools") or [], t_pref, pack, pack_tools
+    )
     if any(not t.startswith(t_pref) for t in pack_tools):
         raise ValueError(f"All pack tools must match [scope].tool_prefix {t_pref!r}")
     return ScopeRule(t_pref, pref, akey, vfmt, sl_set)
+
+
+def _parse_one_quick_action(
+    act: Any,
+    allowed_set: set[str],
+    pack: ExpertPack,
+    uri: str,
+    scopes: ScopeRegistry,
+) -> dict[str, Any]:
+    if not isinstance(act, dict):
+        raise ValueError("quick_action must be a table")
+    lbl, tname = act.get("label"), act.get("tool")
+    scope = str(act.get("scope") or "")
+    raw_args = act.get("args", {})
+    if not _is_clean_label(lbl):
+        raise ValueError(f"Invalid quick_action label: {lbl!r}")
+    if not isinstance(tname, str) or tname not in allowed_set or tname not in pack.tools:
+        raise ValueError(f"quick_action tool {tname!r} must be in widget.allowed_tools")
+    if pack.policy.rules.get(tname) != "allow":
+        raise ValueError(f"quick_action tool {tname!r} must have 'allow' policy")
+    if not isinstance(raw_args, dict):
+        raise ValueError("quick_action args must be a table")
+    scopes.validate_call(tname, raw_args, scope)
+    return {"label": lbl, "tool": tname, "scope": scope, "args": raw_args, "target_uri": uri}
+
+
+def _parse_quick_actions(
+    raw_actions: Any,
+    allowed_set: set[str],
+    pack: ExpertPack,
+    uri: str,
+    scopes: ScopeRegistry,
+) -> list[dict[str, Any]]:
+    if raw_actions is None:
+        return []
+    if not isinstance(raw_actions, list) or len(raw_actions) > 4:
+        raise ValueError("[widget].quick_actions must be a list of <= 4 items")
+    return [_parse_one_quick_action(act, allowed_set, pack, uri, scopes) for act in raw_actions]
+
+
+def _parse_widget_spec(
+    raw_widget: Any, pack: ExpertPack, scopes: ScopeRegistry
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    if raw_widget is None:
+        return None, []
+    if not isinstance(raw_widget, dict):
+        raise ValueError("[widget] must be a TOML table")
+    uri = raw_widget.get("uri")
+    if not isinstance(uri, str) or uri not in pack.ui_resources:
+        raise ValueError(f"[widget].uri {uri!r} is not declared in pack ui_resources")
+    raw_allowed = raw_widget.get("allowed_tools")
+    allowed = [] if raw_allowed is None else raw_allowed
+    if not isinstance(allowed, list) or not all(isinstance(x, str) for x in allowed):
+        raise ValueError("[widget].allowed_tools must be a list of tool names")
+    for tname in allowed:
+        if (
+            tname in BUILTIN_TOOL_NAMES
+            or tname not in pack.tools
+            or pack.policy.rules.get(tname) != "allow"
+        ):
+            raise ValueError(f"[widget].allowed_tools {tname!r} must be an 'allow' pack tool")
+    default_scope = str(raw_widget.get("default_scope") or "")
+    scopes.validate_scope_syntax(default_scope)
+    actions = _parse_quick_actions(raw_widget.get("quick_actions"), set(allowed), pack, uri, scopes)
+    return {"uri": uri, "allowed_tools": list(allowed), "default_scope": default_scope}, actions
 
 
 def _extract_contracts(
@@ -196,21 +279,32 @@ def _extract_contracts(
 
 def load_pack_metadata(
     pack_dirs: Sequence[Path],
-) -> tuple[list[dict[str, Any]], ScopeRegistry]:
-    """Load per-pack metadata, contracts, and pack-confined [scope] rules pinned by pack_sha256."""
-    manifests: list[dict[str, Any]] = []
+) -> tuple[list[dict[str, Any]], ScopeRegistry, dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    """Load per-pack metadata, contracts, [scope] rules, and declarative [widget] rules/actions."""
+    loaded: list[tuple[ExpertPack, dict[str, Any]]] = []
     extra_rules: list[ScopeRule] = []
     for pdir in pack_dirs:
-        p: ExpertPack = load_pack(pdir)
+        p = load_pack(pdir)
         raw = _read_pack_manifest_strict(p.root)
+        non_builtin = {n for n, spec in p.tools.items() if spec.server != "builtin"}
+        rule = _parse_scope_rule(raw.get("scope"), p, non_builtin)
+        if rule is not None:
+            extra_rules.append(rule)
+        loaded.append((p, raw))
+
+    scopes = ScopeRegistry(extra_rules)
+    manifests: list[dict[str, Any]] = []
+    widget_rules: dict[str, dict[str, Any]] = {}
+    quick_actions: list[dict[str, Any]] = []
+    for p, raw in loaded:
         defaults = _BUILTIN_META.get(p.expert_id, {})
         raw_app = raw.get("app")
         app_sec: dict[str, Any] = raw_app if isinstance(raw_app, dict) else {}
         consumes, produces = _extract_contracts(raw, defaults)
-        non_builtin_tools = {n for n, spec in p.tools.items() if spec.server != "builtin"}
-        rule = _parse_scope_rule(raw.get("scope"), non_builtin_tools)
-        if rule is not None:
-            extra_rules.append(rule)
+        w_spec, w_acts = _parse_widget_spec(raw.get("widget"), p, scopes)
+        if w_spec is not None:
+            widget_rules[w_spec["uri"]] = w_spec
+        quick_actions.extend(w_acts)
         manifests.append(
             {
                 "expert_id": p.expert_id,
@@ -224,4 +318,4 @@ def load_pack_metadata(
                 "ui_resources": sorted(p.ui_resources),
             }
         )
-    return manifests, ScopeRegistry(extra_rules)
+    return manifests, scopes, widget_rules, quick_actions
