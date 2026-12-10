@@ -24,6 +24,7 @@ def test_allowed_hosts_env_and_wildcard_rejected(
 
     # Explicit allowed_hosts is not widened by environment variable
     assert _resolve_allowed_hosts(["127.0.0.1"]) == ["127.0.0.1"]
+    assert _resolve_allowed_hosts([]) == []
 
     monkeypatch.setenv("SOV_SHELL_ALLOWED_HOSTS", "*.ts.net")
     with pytest.raises(ValueError, match="Wildcard"):
