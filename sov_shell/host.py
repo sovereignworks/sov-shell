@@ -37,6 +37,7 @@ from sov_shell.acp_bridge import (
     run_local_qwen_turn,
     run_subscription_acp_turn,
 )
+from sov_shell.bridge import AppBridgeRegistry
 from sov_shell.plugins import load_pack_metadata
 
 ALLOWED_LANES = frozenset({"qwen-aule-local", "claude-opus-5-5", "codex-5-4", "agy"})
@@ -191,6 +192,7 @@ class MegaAppHost:
             changeset_verifier=self._verify_changeset,
         )
         self.scoped_gateway = ScopedGatewayProxy(self.gateway, self.state, self.scopes, self._lock)
+        self.bridge = AppBridgeRegistry()
         self._sessions: OrderedDict[str, str] = OrderedDict()
         self._session_locks: dict[str, threading.RLock] = {}
         self.qwen_base_url = (qwen_base_url or os.environ.get("SOV_QWEN_BASE_URL") or "").strip()
@@ -291,6 +293,71 @@ class MegaAppHost:
                 lane=lane,
                 confirmation_ticket_id=confirmation_ticket_id,
             )
+
+    def issue_bridge_session(
+        self, widget_uri: str, frame_id: str, *, bound_scope: str = ""
+    ) -> dict[str, Any]:
+        with self._lock:
+            return self.bridge.issue_session(
+                widget_uri=widget_uri,
+                frame_id=frame_id,
+                bound_scope=bound_scope,
+                pack=self.pack,
+                widget_rules=self.widget_rules,
+                pack_manifests=self.pack_manifests,
+                scopes=self.scopes,
+            )
+
+    def revoke_bridge_session(
+        self, *, bridge_token: str = "", frame_id: str = ""
+    ) -> dict[str, Any]:
+        revoked = int(self.bridge.revoke_session(bridge_token, frame_id=frame_id))
+        return {"ok": True, "revoked": revoked, "active_sessions": self.bridge.active_count()}
+
+    def call_bridge_tool(
+        self,
+        *,
+        bridge_token: str,
+        frame_id: str,
+        widget_uri: str,
+        tool_name: str,
+        args: dict[str, Any],
+        scope: str = "",
+    ) -> dict[str, Any]:
+        """Atomically authorize & execute an AppBridge widget call under fixed local lane."""
+        lane = "qwen-aule-local"
+        try:
+            with self._lock:
+                self.bridge.authorize_call(
+                    bridge_token=bridge_token,
+                    frame_id=frame_id,
+                    widget_uri=widget_uri,
+                    tool_name=tool_name,
+                    arguments=args,
+                    scope=scope,
+                    pack=self.pack,
+                    scopes=self.scopes,
+                )
+                sid = self.session_for(scope, lane=lane, update_lane=False)
+        except (PermissionError, ValueError) as exc:
+            safe_args = {k: str(v)[:120] for k, v in list(args.items())[:16]}
+            self.scoped_gateway.audit_scope_denial(
+                f"bridge:{frame_id[:48]}", lane, tool_name, safe_args, scope, str(exc)
+            )
+            raise
+        with self._session_lock(sid), self._lock:
+            # Re-verify under the execution lock so revocation/pack change cannot race execution.
+            self.bridge.authorize_call(
+                bridge_token=bridge_token,
+                frame_id=frame_id,
+                widget_uri=widget_uri,
+                tool_name=tool_name,
+                arguments=args,
+                scope=scope,
+                pack=self.pack,
+                scopes=self.scopes,
+            )
+            return self.gateway.call_tool(tool_name, args, session_id=sid, lane=lane)
 
     def read_ui_resource(self, uri: str, *, scope: str = "") -> str:
         with self._lock:

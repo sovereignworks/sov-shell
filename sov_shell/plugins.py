@@ -102,6 +102,9 @@ class ScopeRegistry:
             t for r in self._rules for t in r.scopeless_tools
         )
 
+    def is_scopeless(self, tool_name: str) -> bool:
+        return tool_name in self._scopeless
+
     def validate_scope_syntax(self, scope: str) -> None:
         if scope in ("", "cover:new"):
             return
@@ -313,6 +316,7 @@ def load_pack_metadata(
                 "version": str(app_sec.get("version") or defaults.get("version") or "0.1.0"),
                 "pack_sha256": p.pack_sha256[:16],
                 "tools_count": len(p.tools),
+                "tools": sorted(p.tools),
                 "consumes": consumes,
                 "produces": produces,
                 "ui_resources": sorted(p.ui_resources),

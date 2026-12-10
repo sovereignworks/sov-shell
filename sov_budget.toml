@@ -15,4 +15,5 @@ capabilities = [
   { id = "mega-host", note = "Multi-pack PolicyGateway composition, local ACP adapter, and approvals inbox" },
   { id = "cli-first", note = "CLI-first --json interface mirroring every UI action" },
   { id = "mobile-web-shell", note = "Thin FastAPI host, CSRF token, sandboxed MCP Apps ui:// iframe bridge" },
+  { id = "appbridge-auth", note = "Server-enforced AppBridge iframe session binding, per-call schema validation, and unmount revocation" },
 ]
