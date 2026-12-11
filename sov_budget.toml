@@ -16,4 +16,6 @@ capabilities = [
   { id = "cli-first", note = "CLI-first --json interface mirroring every UI action" },
   { id = "mobile-web-shell", note = "Thin FastAPI host, CSRF token, sandboxed MCP Apps ui:// iframe bridge" },
   { id = "appbridge-auth", note = "Server-enforced AppBridge iframe session binding, per-call schema validation, and unmount revocation" },
+  { id = "unified-vault", note = "Canonical Unified Vault object store (Authors, Worlds, Works, Draft Milestones, Cutting Room Floor, Undo)" },
+  { id = "appleworks-studio-routes", note = "Live Work->Cover->Press binding and Voice/CLI intent endpoints" },
 ]

@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from sov_shell.host import MegaAppHost
+from sov_shell.vault_routes import register_vault_routes
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,48}$")
@@ -338,4 +339,11 @@ def create_app(
     app.state.session_secret = session_secret
     _register_routes(app, host, session_secret, csrf_token)
     _register_bridge_routes(app, host, session_secret, csrf_token)
+    register_vault_routes(
+        app,
+        host,
+        check_session=lambda c: _check_session(session_secret, c),
+        check_mutation=lambda c, t: _check_mutation_auth(session_secret, csrf_token, c, t),
+        run_or_http=_run_or_http,
+    )
     return app

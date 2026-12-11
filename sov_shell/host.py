@@ -39,6 +39,7 @@ from sov_shell.acp_bridge import (
 )
 from sov_shell.bridge import AppBridgeRegistry
 from sov_shell.plugins import load_pack_metadata
+from sov_shell.vault import UnifiedVault
 
 ALLOWED_LANES = frozenset({"qwen-aule-local", "claude-opus-5-5", "codex-5-4", "agy"})
 _MAX_CACHED_SESSIONS = 64
@@ -178,6 +179,7 @@ class MegaAppHost:
         )
 
         self.cover_store = CoverStore(self.data_dir / "cover_data")
+        self.vault = UnifiedVault(self.data_dir / "vault.sqlite")
         self.pub_store = PublishDeskStore(
             self.data_dir / "publish_data", allowed_cover_roots=[self.cover_store.exports_dir]
         )
@@ -209,6 +211,7 @@ class MegaAppHost:
             self.gateway.close()
             self.state.close()
             self.pub_store.close()
+            self.vault.close()
             self.cover_store.close()
             self.codex_engine.dispose()
 
