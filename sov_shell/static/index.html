@@ -3,52 +3,56 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>SovereignWorks</title>
+<title>SovereignWorks — The Infinite Codex</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%231c1917'/></svg>" />
 <style>
   :root {
-    --bg: #faf9f6; --surface: #ffffff; --surface-2: #f3f1ec; --border: #e5e2dc;
-    --text: #1c1917; --muted: #6b655e; --accent: #1d4ed8; --accent-soft: #eff6ff;
+    --bg: #faf9f6; --surface: #ffffff; --surface-2: #f3f1ec; --surface-3: #ebe7df;
+    --border: #e5e2dc; --text: #1c1917; --muted: #6b655e; --accent: #1d4ed8; --accent-soft: #eff6ff;
     --ok: #15803d; --ok-soft: #f0fdf4; --warn: #b45309; --warn-soft: #fffbeb;
-    --crimson: #b91c1c; --radius: 12px; --shadow: 0 1px 3px rgba(28,25,23,.06);
+    --crimson: #b91c1c; --purple: #6d28d9; --purple-soft: #f5f3ff;
+    --radius: 12px; --shadow: 0 1px 3px rgba(28,25,23,.06);
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
   button, input, select, textarea { font: inherit; color: inherit; }
-  button { cursor: pointer; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 500; transition: background .12s, border-color .12s; }
-  button:hover { background: var(--surface-2); }
+  button { cursor: pointer; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 11px; font-size: 13px; font-weight: 500; transition: background .12s, border-color .12s; }
+  button:hover:not(:disabled) { background: var(--surface-2); }
   button.primary { background: var(--text); color: #fff; border-color: var(--text); }
-  button.primary:hover { background: #332e2b; }
+  button.primary:hover:not(:disabled) { background: #332e2b; }
   button.soft { background: var(--accent-soft); color: var(--accent); border-color: #bfdbfe; }
   button.danger-soft { color: var(--crimson); border-color: #fecaca; background: #fef2f2; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  input, select, textarea { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; width: 100%; }
+  input, select, textarea { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 7px 10px; font-size: 13.5px; width: 100%; }
   input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-offset: 1px; border-color: var(--accent); }
   .hidden { display: none !important; }
+  .small { font-size: 12px; }
+  .muted { color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); white-space: nowrap; }
+  .pill.warn { background: var(--warn-soft); border-color: #fde68a; color: var(--warn); font-weight: 600; }
+  .pill.ok { background: var(--ok-soft); border-color: #bbf7d0; color: var(--ok); font-weight: 600; }
+  .pill.accent { background: var(--accent-soft); border-color: #bfdbfe; color: var(--accent); font-weight: 600; }
+  .pill.purple { background: var(--purple-soft); border-color: #ddd6fe; color: var(--purple); font-weight: 600; }
+  .pill.dark { background: var(--text); border-color: var(--text); color: #fff; font-weight: 600; }
 
-  /* Top bar */
-  .topbar { position: sticky; top: 0; z-index: 40; height: 56px; padding: 0 18px; background: rgba(250,249,246,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .top-left, .top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  /* Topbar */
+  .topbar { position: sticky; top: 0; z-index: 40; min-height: 54px; padding: 6px 16px; background: rgba(250,249,246,.94); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .top-left, .top-right { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
   .brand-btn { border: none; background: transparent; padding: 4px 6px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; display: flex; align-items: center; gap: 7px; }
   .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text); display: inline-block; }
   .work-select { width: auto; max-width: 220px; padding: 5px 10px; font-size: 13px; border-radius: 999px; background: var(--surface); }
-  .seg { display: inline-flex; background: var(--surface-2); padding: 3px; border-radius: 10px; gap: 2px; border: 1px solid var(--border); }
-  .seg button { border: none; background: transparent; padding: 5px 12px; border-radius: 7px; font-size: 13px; color: var(--muted); }
-  .seg button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
-  .pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); white-space: nowrap; }
-  .pill.warn { background: var(--warn-soft); border-color: #fde68a; color: var(--warn); font-weight: 600; }
-  .pill.ok { background: var(--ok-soft); border-color: #bbf7d0; color: var(--ok); }
 
   /* Home View */
-  .home-wrap { max-width: 980px; margin: 0 auto; padding: 40px 20px 64px; }
-  .hero { text-align: center; margin-bottom: 34px; }
+  .home-wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 64px; }
+  .hero { text-align: center; margin-bottom: 32px; }
   .hero h1 { font-family: Georgia, "Times New Roman", serif; font-size: 32px; font-weight: 500; margin: 0 0 8px; letter-spacing: -.02em; }
-  .hero p { color: var(--muted); margin: 0 0 20px; font-size: 15px; }
+  .hero p { color: var(--muted); margin: 0 0 18px; font-size: 15px; }
   .cmd-bar { max-width: 680px; margin: 0 auto; display: flex; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px; box-shadow: 0 4px 20px rgba(28,25,23,.06); }
   .cmd-bar input { border: none; box-shadow: none; font-size: 15px; padding: 8px 10px; }
   .cmd-bar input:focus { outline: none; }
   .mic-btn { width: 40px; flex: 0 0 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; font-size: 16px; }
   .mic-btn.listening { background: #fef2f2; border-color: #fca5a5; color: var(--crimson); }
-  .section-head { display: flex; align-items: center; justify-content: space-between; margin: 28px 0 12px; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; margin: 28px 0 12px; gap: 10px; flex-wrap: wrap; }
   .section-head h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 0; }
   .works-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .work-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); cursor: pointer; transition: transform .12s, border-color .12s; display: flex; flex-direction: column; gap: 8px; }
@@ -57,62 +61,104 @@
   .meta-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
   .home-footer { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--muted); }
 
-  /* Studio Split Layout */
-  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 350px; min-height: calc(100vh - 56px); }
+  /* Dedicated Onboarding Screen ("The Story Basics Box") */
+  .onboard-wrap { max-width: 1220px; margin: 0 auto; padding: 20px 18px 48px; }
+  .onboard-hero { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: var(--shadow); }
+  .onboard-hero h1 { font-family: Georgia, serif; font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+  .onboard-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); gap: 16px; align-items: start; }
+  .onboard-chat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 620px; max-height: calc(100vh - 180px); overflow: hidden; }
+  .basics-box { background: var(--surface); border: 2px solid #cbd5e1; border-radius: 14px; padding: 18px; box-shadow: var(--shadow); }
+  .basics-check { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 8px; font-size: 12.5px; margin-bottom: 5px; background: var(--bg); border: 1px solid var(--border); }
+  .basics-check.ok { background: var(--ok-soft); border-color: #bbf7d0; color: #14532d; font-weight: 600; }
+  .prog-track { width: 110px; height: 7px; border-radius: 999px; background: var(--border); overflow: hidden; display: inline-block; vertical-align: middle; }
+  .prog-fill { display: block; height: 100%; background: var(--ok); transition: width .2s; }
+
+  /* Graphical 4+2 Gated Stepper */
+  .stepper-wrap { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 16px; }
+  .stepper-groups { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+  .step-group { border: 1px solid var(--border); border-radius: 12px; padding: 7px 10px; background: var(--bg); flex: 1 1 auto; }
+  .step-group.codex-group { flex: 3 1 520px; border-color: #cbd5e1; background: #fbfaf7; }
+  .step-group-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .step-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .step-btn { flex: 1 1 105px; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 9px; font-size: 12.5px; background: var(--surface); border: 1px solid var(--border); text-align: left; }
+  .step-btn.completed { border-color: #bbf7d0; background: var(--ok-soft); color: #14532d; }
+  .step-btn.current { border-color: var(--text); background: var(--text); color: #fff; font-weight: 600; }
+  .step-btn.locked { background: var(--surface-2); color: #9c958c; border-style: dashed; }
+  .step-arrow { color: #c7c2b8; font-size: 12px; user-select: none; }
+  .gate-bar { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+  .gate-checks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chk { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; background: var(--surface); border: 1px solid var(--border); }
+  .chk.ok { background: var(--ok-soft); border-color: #bbf7d0; color: var(--ok); }
+  .lock-toast { margin-top: 8px; padding: 8px 12px; border-radius: 9px; background: var(--warn-soft); border: 1px solid #fde68a; color: #92400e; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+  /* Full Studio Split Layout */
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 370px; min-height: calc(100vh - 150px); }
   .workspace.rail-closed { grid-template-columns: minmax(0, 1fr); }
   .workspace.rail-closed .rail { display: none; }
-  .canvas { padding: 20px 26px 48px; min-width: 0; max-width: 1180px; width: 100%; margin: 0 auto; }
-  .rail { border-left: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; height: calc(100vh - 56px); position: sticky; top: 56px; }
-  .rail-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .rail-head select { width: auto; font-size: 12.5px; padding: 5px 8px; }
-  .chat-feed { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { padding: 10px 12px; border-radius: 12px; font-size: 13.5px; max-width: 94%; white-space: pre-wrap; }
-  .msg.user { align-self: flex-end; background: var(--text); color: #fff; }
+  .canvas { padding: 18px 22px 48px; min-width: 0; max-width: 1180px; width: 100%; margin: 0 auto; }
+  .rail { border-left: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; height: calc(100vh - 54px); position: sticky; top: 54px; }
+  .rail-head { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rail-head select { width: auto; font-size: 12px; padding: 4px 8px; font-weight: 600; }
+  .coach-chips { padding: 8px 10px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 5px; background: var(--bg); }
+  .coach-chips button { font-size: 11.5px; padding: 4px 8px; border-radius: 999px; }
+  .chat-feed { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { padding: 10px 12px; border-radius: 12px; font-size: 13px; max-width: 96%; }
+  .msg.user { align-self: flex-end; background: var(--text); color: #fff; white-space: pre-wrap; }
   .msg.bot { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--border); }
-  .rail-input { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 6px; align-items: center; }
+  .md-body h3 { font-size: 13.5px; margin: 6px 0 4px; color: var(--text); }
+  .md-body h4 { font-size: 12.5px; margin: 6px 0 3px; color: var(--accent); }
+  .md-body p { margin: 0 0 6px; }
+  .md-body p:last-child { margin-bottom: 0; }
+  .md-body ul, .md-body ol { margin: 4px 0 6px; padding-left: 18px; }
+  .md-body li { margin-bottom: 3px; }
+  .md-body blockquote { margin: 6px 0; padding: 4px 10px; border-left: 3px solid var(--accent); background: rgba(29,78,216,.05); border-radius: 0 6px 6px 0; }
+  .md-body code { background: rgba(28,25,23,.08); padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+  .proposal-card { margin-top: 8px; background: var(--surface); border: 1px solid #bfdbfe; border-radius: 10px; padding: 9px 11px; box-shadow: var(--shadow); }
+  .proposal-card.applied { border-color: #bbf7d0; background: var(--ok-soft); }
+  .proposal-card.dismissed { opacity: .5; border-style: dashed; }
+  .proposal-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 11.5px; font-weight: 700; color: var(--accent); }
+  .proposal-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .rail-input { padding: 9px 10px; border-top: 1px solid var(--border); display: flex; gap: 6px; align-items: center; }
 
-  /* Write Studio */
-  .phase-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
-  .phase-pill { border-radius: 999px; padding: 5px 12px; font-size: 12.5px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
-  .phase-pill.active { background: var(--text); color: #fff; border-color: var(--text); }
-  .write-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: start; }
-  .outline-col { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 12px; }
-  .list-item { padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; border: 1px solid transparent; display: flex; justify-content: space-between; gap: 6px; }
+  /* Outline, Swain Cards, Prose */
+  .write-grid { display: grid; grid-template-columns: 255px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .outline-col { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .act-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: flex; justify-content: space-between; padding: 4px 2px 2px; }
+  .chap-head { font-size: 12px; font-weight: 600; padding: 2px 4px; }
+  .list-item { padding: 7px 9px; border-radius: 8px; font-size: 12.5px; cursor: pointer; border: 1px solid transparent; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .list-item:hover { background: var(--surface-2); }
   .list-item.active { background: var(--accent-soft); border-color: #bfdbfe; color: var(--accent); font-weight: 600; }
-  .paper { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 28px; box-shadow: var(--shadow); }
-  .prose-area { min-height: 360px; font-family: Georgia, "Times New Roman", serif; font-size: 16.5px; line-height: 1.75; border: none; padding: 8px 0; resize: vertical; background: transparent; }
-  .prose-area:focus { outline: none; }
-  .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
-  .field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .paper, .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .swain-box { border: 1px solid #dbeafe; background: #f8fbff; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .swain-box.sequel-box { border-color: #ddd6fe; background: #faf8ff; }
+  .prose-area { min-height: 330px; font-family: Georgia, "Times New Roman", serif; font-size: 16.5px; line-height: 1.76; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; resize: vertical; background: #fffefb; }
+  .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .field label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
   .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .bound-banner { background: var(--accent-soft); border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
   .cover-img { max-width: 260px; width: 100%; border-radius: 8px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
   .thumb-160 { width: 160px; border-radius: 4px; border: 1px solid var(--border); display: block; }
-  .diag { padding: 8px 10px; border-radius: 8px; font-size: 13px; margin-bottom: 6px; border: 1px solid var(--border); background: var(--surface-2); }
+  .diag { padding: 8px 10px; border-radius: 8px; font-size: 12.5px; margin-bottom: 6px; border: 1px solid var(--border); background: var(--surface-2); }
   .diag.warning { background: var(--warn-soft); border-color: #fde68a; color: #92400e; }
+  .diag.ok { background: var(--ok-soft); border-color: #bbf7d0; color: var(--ok); }
 
-  /* Modals & Lightbox */
+  /* Modals */
   .modal-bg { position: fixed; inset: 0; z-index: 80; background: rgba(28,25,23,.48); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 18px; }
-  .modal { background: var(--surface); border-radius: 14px; border: 1px solid var(--border); max-width: 520px; width: 100%; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.22); max-height: 85vh; overflow-y: auto; }
+  .modal { background: var(--surface); border-radius: 14px; border: 1px solid var(--border); max-width: 560px; width: 100%; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.22); max-height: 85vh; overflow-y: auto; }
   .modal h3 { margin: 0 0 12px; font-size: 17px; }
   .plugin-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
   .mobile-nav { display: none; }
 
   @media (max-width: 960px) {
-    .workspace { grid-template-columns: 1fr; }
-    .write-grid, .two-col { grid-template-columns: 1fr; }
-    .rail { position: static; height: auto; min-height: 60vh; border-left: none; }
+    .workspace, .onboard-grid, .write-grid, .two-col { grid-template-columns: 1fr; }
+    .rail, .onboard-chat-card { position: static; height: auto; max-height: none; min-height: 460px; border-left: none; }
     .mobile-nav { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
     .mobile-nav button { flex: 1; }
     .m-hide { display: none !important; }
-    .topbar { padding: 8px 10px; height: auto; flex-wrap: wrap; gap: 6px; }
-    .top-left, .top-right { flex-wrap: wrap; gap: 6px; }
+    .topbar { padding: 8px 10px; height: auto; gap: 6px; }
     .work-select { max-width: 150px; }
     #btnToggleRail { display: none; }
-    .seg button { padding: 5px 8px; font-size: 12px; }
-    .canvas { padding: 14px; }
+    .canvas, .onboard-wrap { padding: 12px; }
   }
 </style>
 </head>
@@ -122,42 +168,32 @@
   <div class="top-left">
     <button id="btnHome" class="brand-btn" type="button"><span class="brand-dot"></span><span>SovereignWorks</span></button>
     <select id="workSelect" class="work-select" aria-label="Active Work"></select>
-  </div>
-  <div id="studioSeg" class="seg hidden" role="tablist" aria-label="Studio">
-    <button data-studio="write" class="active" type="button">Write</button>
-    <button data-studio="world" type="button">World</button>
-    <button data-studio="cover" type="button">Cover</button>
-    <button data-studio="publish" type="button">Publish</button>
+    <span id="draftPill" class="pill dark hidden">Draft 1</span>
   </div>
   <div class="top-right">
     <button id="btnUndo" type="button" title="Undo last change">↶ Undo</button>
     <button id="btnRedo" type="button" title="Redo">↷</button>
     <button id="approvalBadge" class="pill ok" type="button">0 Pending</button>
-    <button id="btnToggleRail" type="button">Assistant</button>
+    <button id="btnToggleRail" class="hidden" type="button">Story Coach</button>
   </div>
 </header>
-
-<div id="mobileNav" class="mobile-nav hidden">
-  <button id="mTabCanvas" class="primary" type="button">Studio</button>
-  <button id="mTabRail" type="button">Assistant</button>
-</div>
 
 <!-- HOME VIEW -->
 <section id="viewHome" class="home-wrap">
   <div class="hero">
-    <h1>What would you like to work on today?</h1>
-    <p>Talk or type to start a novel, article, cover, or open any work — everything stays linked with full Undo.</p>
+    <h1>What story would you like to shape today?</h1>
+    <p>Start a new fiction work with your Story Coach to lock in genre, length, plot, deep meaning, and outline—or pick up any work in progress with full Undo.</p>
     <div class="cmd-bar">
       <button id="homeMic" class="mic-btn" type="button" title="Push to talk">🎙</button>
-      <input id="homeInput" placeholder="Try: &quot;Work on The Lantern at Saltmarsh&quot; or &quot;Create a short story called 1920s Buffalo&quot;" />
+      <input id="homeInput" placeholder="Try: &quot;Create a novella called Harbor Ghosts&quot; or &quot;Work on The Lantern at Saltmarsh&quot;" />
       <button id="homeGo" class="primary" type="button">Go</button>
     </div>
     <div id="homeReply" style="margin-top:10px;font-size:13px;color:var(--muted);min-height:18px;"></div>
   </div>
 
   <div class="section-head">
-    <h2>Your Works</h2>
-    <button id="btnNewWork" class="primary" type="button">+ New Work</button>
+    <h2>Your Fiction Works</h2>
+    <button id="btnNewWork" class="primary" type="button">+ New Story (Guided Setup)</button>
   </div>
   <div id="worksGrid" class="works-grid"></div>
 
@@ -168,176 +204,355 @@
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <span id="packBadge" class="pill">Loading apps...</span>
-      <span id="qwenBadge" class="pill">Assistant: Checking...</span>
+      <span id="coachBadge" class="pill">Story Coach: Checking...</span>
       <button id="btnOpenApps" type="button" style="padding:4px 10px;font-size:12px;">Installed Apps</button>
     </div>
   </div>
 </section>
 
-<!-- STUDIO VIEW -->
-<div id="viewStudio" class="workspace hidden">
-  <main id="studioCanvas" class="canvas">
-    <!-- WRITE STUDIO -->
-    <div id="studio-write">
-      <div id="phaseBar" class="phase-bar"></div>
-      <div class="write-grid">
-        <aside class="outline-col">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong id="outlineHeading" style="font-size:12.5px;">Chapters &amp; Scenes</strong>
-              <button id="btnAddSection" type="button" style="padding:3px 8px;font-size:12px;">+ Add</button>
-            </div>
-            <div id="sectionsList"></div>
-          </div>
-          <div style="border-top:1px solid var(--border);padding-top:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="font-size:12.5px;">Draft Milestones</strong>
-              <button id="btnSaveMilestone" type="button" style="padding:3px 8px;font-size:12px;">+ Save</button>
-            </div>
-            <div id="milestonesList" style="font-size:12.5px;color:var(--muted);"></div>
-          </div>
-          <div style="border-top:1px solid var(--border);padding-top:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="font-size:12.5px;">Cutting Room Floor</strong>
-              <button id="btnAddScrap" type="button" style="padding:3px 8px;font-size:12px;">+ Idea</button>
-            </div>
-            <div id="scrapList" style="font-size:12.5px;color:var(--muted);"></div>
-          </div>
-        </aside>
+<!-- DEDICATED STORY BASICS ONBOARDING SCREEN ("THE STORY BOX") -->
+<section id="viewOnboarding" class="onboard-wrap hidden">
+  <div class="onboard-hero">
+    <div>
+      <span class="pill accent" style="margin-bottom:4px;">Stage 1 · Guided Story Setup</span>
+      <h1 id="obHeading">Let's Set Up Your Story Basics</h1>
+      <div class="small muted">Talk with your Story Coach on the left—accept proposals or edit directly on the right. Once every required checkbox is green, The Infinite Codex workspace unlocks.</div>
+    </div>
+    <button id="btnObBackHome" type="button">← All Works</button>
+  </div>
 
+  <div class="onboard-grid">
+    <!-- Left: Live Story Coach Conversation -->
+    <div class="onboard-chat-card">
+      <div class="rail-head">
         <div>
-          <!-- Concept Card -->
-          <div id="paneConcept" class="paper hidden">
-            <h2 style="font-family:Georgia,serif;margin:0 0 14px;">Concept &amp; Plot Casting</h2>
-            <div class="field-grid">
-              <div class="field"><label>Title</label><input id="cTitle" /></div>
-              <div class="field"><label>Subtitle</label><input id="cSubtitle" /></div>
-              <div class="field"><label>Target Words</label><input id="cTargetWords" type="number" /></div>
-            </div>
-            <div class="field" style="margin-bottom:10px;"><label>Universal Truth</label><textarea id="cTruth" rows="2"></textarea></div>
-            <div class="field" style="margin-bottom:10px;"><label>Logline</label><textarea id="cLogline" rows="2"></textarea></div>
-            <div class="field" style="margin-bottom:12px;"><label>Premise</label><textarea id="cPremise" rows="3"></textarea></div>
-            <button id="btnSaveConcept" class="primary" type="button">Save Concept</button>
-          </div>
+          <strong style="font-size:13.5px;">Story Coach</strong>
+          <div class="small muted" style="font-size:11px;">Conversational Setup · Proposals first</div>
+        </div>
+        <select id="obLaneSelect" aria-label="Story Coach Model"></select>
+      </div>
+      <div class="coach-chips" id="obChips">
+        <button data-ob-prompt="I only know my ending so far—let's work backward to figure out format, genre, plot, and the best outline." type="button">Start from Ending</button>
+        <button data-ob-prompt="Help me pick the right fiction format (short story, novella, novel), target length, and genre for my idea." type="button">Format, Length &amp; Genre</button>
+        <button data-ob-prompt="Ask me 2 sharp questions to uncover the deep meaning (Universal Truth) and one-sentence logline of my story." type="button">Find Universal Truth</button>
+        <button data-ob-prompt="Help me brainstorm my main protagonist and our primary setting/locale with concrete details." type="button">Characters &amp; Locale</button>
+        <button data-ob-prompt="Based on what we have so far, recommend the best Macro Outline style and propose it." type="button">Suggest Outline Style</button>
+      </div>
+      <div id="obChatFeed" class="chat-feed"></div>
+      <div class="rail-input">
+        <button id="obMic" class="mic-btn" type="button" title="Push to talk">🎙</button>
+        <input id="obInput" placeholder="Tell your Story Coach about your story idea, ending, character, or vibe..." />
+        <button id="obSend" class="primary" type="button">Send</button>
+      </div>
+    </div>
 
-          <!-- Draft Editor -->
-          <div id="paneDraft" class="paper">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-              <input id="secTitle" style="font-family:Georgia,serif;font-size:20px;font-weight:600;border:none;padding:4px 0;flex:1;min-width:180px;" />
-              <div style="display:flex;gap:6px;align-items:center;">
-                <span id="secWords" class="pill">0 words</span>
-                <button id="btnFocus" type="button">Focus</button>
-                <button id="btnSaveSec" class="primary" type="button">Save</button>
-                <button id="btnArchiveSec" class="danger-soft" type="button" title="Move to Cutting Room Floor">Cut</button>
+    <!-- Right: The Story Basics Box (Required Checkboxes + Fields) -->
+    <div class="basics-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:15.5px;">Story Basics Box</h3>
+        <span id="obPctLabel" class="small">0%</span>
+      </div>
+      <div style="margin-bottom:10px;"><span class="prog-track" style="width:100%;height:8px;"><span id="obProgFill" class="prog-fill" style="width:0%"></span></span></div>
+      <div id="obChecklist" style="margin-bottom:14px;"></div>
+
+      <div class="field-grid">
+        <div class="field"><label>Working Title</label><input id="obTitle" /></div>
+        <div class="field"><label>Fiction Format</label>
+          <select id="obFormat">
+            <option value="short_story">Short Story (1,500–7,500w)</option>
+            <option value="novelette">Novelette (7,500–17,500w)</option>
+            <option value="novella">Novella (17,500–40,000w)</option>
+            <option value="novel">Novel (50,000–110,000w)</option>
+            <option value="epic_novel">Epic Novel (110,000–160,000w+)</option>
+          </select>
+        </div>
+        <div class="field"><label>Target Words</label><input id="obTarget" type="number" /></div>
+        <div class="field"><label>Primary Genre</label>
+          <input id="obGenre" list="genreChoices" placeholder="e.g. Historical Mystery, Epic Fantasy" />
+          <datalist id="genreChoices">
+            <option value="Epic Fantasy"></option><option value="Fantasy"></option><option value="Hard Sci-Fi"></option>
+            <option value="Historical Mystery"></option><option value="Mystery / Detective"></option><option value="Thriller"></option>
+            <option value="Romance"></option><option value="Romantasy"></option><option value="Gothic / Horror"></option>
+          </datalist>
+        </div>
+      </div>
+
+      <div class="field" style="margin-bottom:8px;"><label>Basic Plot / Premise</label><textarea id="obPremise" rows="2" placeholder="What happens in this story?"></textarea></div>
+      <div class="field" style="margin-bottom:8px;"><label>One-Sentence Logline</label><textarea id="obLogline" rows="2" placeholder="When [inciting event], a [protagonist] must [goal] before [stakes]..."></textarea></div>
+      <div class="field" style="margin-bottom:8px;"><label>Deep Meaning / Universal Truth</label><input id="obTruth" placeholder="The human truth the whole story tests..." /></div>
+      <div class="field" style="margin-bottom:8px;"><label>Pinned Ending (Optional Day-1 Target)</label><input id="obEnding" placeholder="Already know how it ends? Pin it here..." /></div>
+      <div class="field" style="margin-bottom:10px;"><label>Outline Style</label><select id="obOutlineStyle"></select></div>
+
+      <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+        <button id="btnObSave" type="button">Save Basics</button>
+        <button id="btnObAddSeed" class="soft" type="button">+ Add Character / Locale Seed</button>
+      </div>
+      <div id="obSeedsList" class="small muted" style="margin-bottom:12px;"></div>
+
+      <button id="btnObContinue" class="primary" type="button" style="width:100%;padding:10px;" disabled>Complete all required basics to enter The Infinite Codex →</button>
+    </div>
+  </div>
+</section>
+
+<!-- FULL WORKSPACE VIEW (STAGES 1-4 INFINITE CODEX + STAGE 5 EDITORIAL + STAGE 6 PUBLISHING) -->
+<div id="viewStudioShell" class="hidden">
+  <section class="stepper-wrap" aria-label="Writer's Lifecycle">
+    <div class="stepper-groups">
+      <div class="step-group codex-group">
+        <div class="step-group-label">
+          <span>The Infinite Codex · Multi-Draft Cycle (Stages 1–4)</span>
+          <span id="studioMetaPill"></span>
+        </div>
+        <div id="codexSteps" class="step-row"></div>
+      </div>
+      <div class="step-group">
+        <div class="step-group-label"><span>Editorial (Stage 5)</span><span>Line &amp; Copy</span></div>
+        <div id="editorialStep" class="step-row"></div>
+      </div>
+      <div class="step-group">
+        <div class="step-group-label"><span>Publishing (Stage 6)</span><span>Cover &amp; Press</span></div>
+        <div id="publishingStep" class="step-row"></div>
+      </div>
+    </div>
+    <div id="gateBar" class="gate-bar"></div>
+    <div id="lockToast" class="lock-toast hidden"></div>
+  </section>
+
+  <div id="mobileNav" class="mobile-nav">
+    <button id="mTabCanvas" class="primary" type="button">Workspace</button>
+    <button id="mTabRail" type="button">Story Coach</button>
+  </div>
+
+  <div id="viewStudio" class="workspace">
+    <main id="studioCanvas" class="canvas">
+      <!-- INFINITE CODEX STAGES 1-4 -->
+      <div id="stageCodexWrap">
+        <div class="write-grid">
+          <aside class="outline-col">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+              <strong style="font-size:12.5px;">Outline Tree</strong>
+              <div style="display:flex;gap:4px;">
+                <button id="btnAddScene" type="button" style="padding:2px 7px;font-size:11.5px;">+ Scene</button>
+                <button id="btnAddSequel" type="button" style="padding:2px 7px;font-size:11.5px;">+ Sequel</button>
               </div>
             </div>
+            <div id="sectionsList"></div>
+            <div style="border-top:1px solid var(--border);padding-top:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <strong style="font-size:12px;">Story Bible</strong>
+                <button id="btnToggleBible" class="soft" type="button" style="padding:2px 7px;font-size:11px;">Open Bible</button>
+              </div>
+              <div id="bibleMini" class="small muted"></div>
+            </div>
+            <div style="border-top:1px solid var(--border);padding-top:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <strong style="font-size:12px;">Draft Milestones</strong>
+                <button id="btnSaveMilestone" type="button" style="padding:2px 7px;font-size:11px;">+ Freeze</button>
+              </div>
+              <div id="milestonesList" class="small muted"></div>
+            </div>
+            <div style="border-top:1px solid var(--border);padding-top:8px;">
+              <strong style="font-size:12px;">Cutting Room Floor</strong>
+              <div id="scrapList" class="small muted" style="margin-top:4px;"></div>
+            </div>
+          </aside>
+
+          <div id="codexMainPane">
+            <!-- Stage 1 Vision Review -->
+            <div id="panePrewriting" class="paper hidden">
+              <h2 style="font-family:Georgia,serif;margin:0 0 12px;">Stage 1: Vision &amp; Story Basics</h2>
+              <div class="field-grid">
+                <div class="field"><label>Title</label><input id="cTitle" /></div>
+                <div class="field"><label>Format</label>
+                  <select id="cFormat">
+                    <option value="short_story">Short Story (1.5k–7.5k)</option><option value="novelette">Novelette (7.5k–17.5k)</option>
+                    <option value="novella">Novella (17.5k–40k)</option><option value="novel">Novel (50k–110k)</option><option value="epic_novel">Epic Novel (110k+)</option>
+                  </select>
+                </div>
+                <div class="field"><label>Target Words</label><input id="cTargetWords" type="number" /></div>
+                <div class="field"><label>Primary Genre</label><input id="cGenre" list="genreChoices" /></div>
+              </div>
+              <div class="field" style="margin-bottom:8px;"><label>Universal Truth (Deep Meaning)</label><textarea id="cTruth" rows="2"></textarea></div>
+              <div class="field" style="margin-bottom:8px;"><label>One-Sentence Logline</label><textarea id="cLogline" rows="2"></textarea></div>
+              <div class="field" style="margin-bottom:8px;"><label>Premise</label><textarea id="cPremise" rows="2"></textarea></div>
+              <div class="field" style="margin-bottom:10px;"><label>Pinned Ending</label><textarea id="cEnding" rows="2"></textarea></div>
+              <button id="btnSaveConcept" class="primary" type="button">Save Vision</button>
+            </div>
+
+            <!-- Stage 2 Planning: Outline Style + Ken's 7-Field Swain Card -->
+            <div id="panePlanning" class="hidden">
+              <div class="card">
+                <h2 style="font-family:Georgia,serif;margin:0 0 6px;">Stage 2: Outlining &amp; Planning</h2>
+                <div class="field-grid">
+                  <div class="field"><label>Macro Outline Style</label><select id="planStyleSelect"></select></div>
+                  <div class="field" style="align-self:end;"><button id="btnApplyOutlineStyle" class="primary" type="button">Apply Style &amp; Seed Starter Beats</button></div>
+                </div>
+                <div id="planBudgetRow" class="small muted"></div>
+              </div>
+
+              <div id="planSwainCard" class="paper">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                  <strong style="font-size:16px;">Ken's Swain Scene &amp; Sequel Card</strong>
+                  <div style="display:flex;gap:6px;">
+                    <select id="swBeatType" style="width:auto;padding:4px 8px;font-size:12px;">
+                      <option value="scene">Scene (Action)</option><option value="sequel">Sequel (Reaction)</option>
+                    </select>
+                    <button id="btnSaveSwain" class="primary" type="button">Save Card</button>
+                    <button id="btnCutSwain" class="danger-soft" type="button">Cut</button>
+                  </div>
+                </div>
+                <div class="field-grid">
+                  <div class="field"><label>Title</label><input id="swTitle" /></div>
+                  <div class="field"><label>Act / Movement</label><input id="swAct" /></div>
+                  <div class="field"><label>Chapter</label><input id="swChap" /></div>
+                  <div class="field"><label>Beat Goal</label><input id="swGoalSum" /></div>
+                </div>
+                <div id="swSceneFields" class="swain-box">
+                  <div class="field-grid">
+                    <div class="field"><label>Goal</label><textarea id="swGoal" rows="2"></textarea></div>
+                    <div class="field"><label>Conflict</label><textarea id="swConflict" rows="2"></textarea></div>
+                    <div class="field"><label>Disaster / Turn</label><textarea id="swDisaster" rows="2"></textarea></div>
+                  </div>
+                </div>
+                <div id="swSequelFields" class="swain-box sequel-box hidden">
+                  <div class="field-grid">
+                    <div class="field"><label>Emotion (Reaction)</label><textarea id="swEmotion" rows="2"></textarea></div>
+                    <div class="field"><label>Thought (Dilemma)</label><textarea id="swThought" rows="2"></textarea></div>
+                    <div class="field"><label>Decision</label><textarea id="swDecision" rows="2"></textarea></div>
+                    <div class="field"><label>Action → New Goal</label><textarea id="swAction" rows="2"></textarea></div>
+                  </div>
+                </div>
+                <div class="field-grid">
+                  <div class="field"><label>POV</label><input id="swPov" /></div>
+                  <div class="field"><label>Locale</label><input id="swLoc" /></div>
+                  <div class="field"><label>Day #</label><input id="swDay" type="number" /></div>
+                  <div class="field"><label>Timeline Date</label><input id="swDate" placeholder="e.g. 1923-05-14" /></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Stage 3 Drafting: Pinned Swain Card + Calm Serif Editor -->
+            <div id="paneDraft" class="paper hidden">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                <input id="secTitle" style="font-family:Georgia,serif;font-size:20px;font-weight:600;border:none;padding:4px 0;flex:1;min-width:180px;" />
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <span id="secWords" class="pill ok">0 words</span>
+                  <button id="btnBackfillSwain" class="soft" type="button">✦ Backfill Swain</button>
+                  <button id="btnFocus" type="button">Focus</button>
+                  <button id="btnSaveSec" class="primary" type="button">Save Prose</button>
+                  <button id="btnArchiveSec" class="danger-soft" type="button">Cut</button>
+                </div>
+              </div>
+              <div id="pinnedSwainSummary" class="swain-box" style="padding:9px 12px;font-size:12.5px;"></div>
+              <textarea id="secProse" class="prose-area" placeholder="Write your scene prose here..."></textarea>
+            </div>
+
+            <!-- Stage 4 Revising -->
+            <div id="paneRevising" class="card hidden">
+              <h2 style="font-family:Georgia,serif;margin:0 0 8px;">Stage 4: Revising (Developmental &amp; Continuity Pass)</h2>
+              <p class="small muted">Resolve warnings below, then either loop back for your next Draft or hand off cleanly to Stage 5 (Editorial Desk).</p>
+              <div id="diagList"></div>
+              <div id="styleList" style="margin-top:8px;"></div>
+            </div>
+
+            <!-- Story Bible Drawer View -->
+            <div id="paneBible" class="hidden">
+              <div class="bound-banner">
+                <span><strong id="worldName">Story Bible &amp; Research Notebook</strong> — shared across works in this world.</span>
+                <div style="display:flex;gap:6px;">
+                  <button id="btnAddEntry" class="primary" type="button">+ Add Entry</button>
+                  <button id="btnCloseBible" type="button">← Back to Stage</button>
+                </div>
+              </div>
+              <div class="two-col">
+                <div class="card"><h3 style="margin:0 0 10px;">Real Facts &amp; Sources</h3><div id="factsList"></div></div>
+                <div class="card"><h3 style="margin:0 0 10px;">Fictional Canon (Characters &amp; Locales)</h3><div id="canonList"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STAGE 5: EDITORIAL DESK -->
+      <div id="stageEditorialWrap" class="hidden">
+        <div class="bound-banner">
+          <span><strong>Stage 5 · Editorial Desk</strong> — Infinite Codex handed off your draft for Line Edit, Copyedit, Style Sheet &amp; Galley Preview.</span>
+          <button id="btnFreezeFinal" class="primary" type="button">Freeze Final Manuscript</button>
+        </div>
+        <div class="two-col">
+          <div class="card"><h3>Instant Style Sheet</h3><div id="edStyleList"></div></div>
+          <div class="card"><h3>Galley Reader Preview</h3><div id="edGalley" style="font-family:Georgia,serif;font-size:15px;line-height:1.7;max-height:420px;overflow-y:auto;"></div></div>
+        </div>
+      </div>
+
+      <!-- STAGE 6: PUBLISHING (COVER STUDIO + PRESS BOUND TO WORK) -->
+      <div id="stagePublishingWrap" class="hidden">
+        <div id="coverBoundBanner" class="bound-banner"></div>
+        <div class="two-col">
+          <div class="card">
+            <h3 style="margin:0 0 10px;">Cover Studio (Inherited from Book)</h3>
+            <div class="field" style="margin-bottom:10px;">
+              <label>Palette</label>
+              <select id="coverPalette">
+                <option value="emerald_fog">Emerald Fog</option><option value="midnight_ink">Midnight Ink</option>
+                <option value="crimson_parchment">Crimson Parchment</option><option value="warm_slate">Warm Slate</option>
+              </select>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <button id="btnSyncCover" class="primary" type="button">Sync from Book &amp; Render 300 DPI</button>
+              <button id="btnCloudArt" type="button">Generate Cloud Art (Approval)</button>
+            </div>
+            <div id="coverDownloads" style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;margin-bottom:10px;"></div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;">
+              <img id="coverProofImg" class="cover-img hidden" alt="Cover Proof (click to zoom)" />
+              <img id="coverThumb160" class="thumb-160 hidden" alt="160px store thumbnail" />
+            </div>
+            <div id="coverStatus" class="small muted" style="margin-top:8px;"></div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin:0 0 10px;">Press &amp; Release Specs</h3>
             <div class="field-grid">
-              <div class="field"><label>Beat Goal</label><input id="secBeat" /></div>
-              <div class="field"><label>POV</label><input id="secPov" /></div>
-              <div class="field"><label>Location</label><input id="secLoc" /></div>
-              <div class="field"><label>Timeline Date</label><input id="secDate" placeholder="e.g. 1924-10-12" /></div>
+              <div class="field"><label>Trim Size</label><select id="pTrim"><option value="6x9">6×9 in</option><option value="5.5x8.5">5.5×8.5 in</option><option value="5x8">5×8 in</option></select></div>
+              <div class="field"><label>Paper Stock</label><select id="pPaper"><option value="cream">Cream</option><option value="white">White</option></select></div>
+              <div class="field"><label>ISBN</label><input id="pIsbn" /></div>
+              <div class="field"><label>Series</label><input id="pSeries" /></div>
             </div>
-            <textarea id="secProse" class="prose-area" placeholder="Start writing here, or ask your assistant on the right to brainstorm or draft a beat..."></textarea>
-          </div>
-
-          <!-- Revise / Polish Panel -->
-          <div id="paneChecks" class="card hidden" style="margin-top:14px;">
-            <h3 style="margin:0 0 10px;font-size:15px;">Continuity, Citations &amp; Instant Style Sheet</h3>
-            <div id="diagList"></div>
-            <div id="styleList" style="margin-top:10px;"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- WORLD STUDIO -->
-    <div id="studio-world" class="hidden">
-      <div class="bound-banner">
-        <span><strong id="worldName">World Notebook</strong> — shared across every work in this world.</span>
-        <button id="btnAddEntry" class="primary" type="button">+ Add Entry</button>
-      </div>
-      <div class="two-col">
-        <div class="card"><h3 style="margin:0 0 10px;font-size:15px;">Real Facts &amp; Sources</h3><div id="factsList"></div></div>
-        <div class="card"><h3 style="margin:0 0 10px;font-size:15px;">Fictional Canon</h3><div id="canonList"></div></div>
-      </div>
-    </div>
-
-    <!-- COVER STUDIO (Strictly Bound to Active Book!) -->
-    <div id="studio-cover" class="hidden">
-      <div id="coverBoundBanner" class="bound-banner"></div>
-      <div class="two-col">
-        <div class="card">
-          <h3 style="margin:0 0 10px;font-size:15px;">Design &amp; Print Specs (Inherited from Book)</h3>
-          <div class="field" style="margin-bottom:10px;">
-            <label>Palette</label>
-            <select id="coverPalette">
-              <option value="emerald_fog">Emerald Fog</option>
-              <option value="midnight_ink">Midnight Ink</option>
-              <option value="crimson_parchment">Crimson Parchment</option>
-              <option value="warm_slate">Warm Slate</option>
-            </select>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-            <button id="btnSyncCover" class="primary" type="button">Sync from Book &amp; Render 300 DPI</button>
-            <button id="btnCloudArt" type="button">Generate Cloud Art (Approval)</button>
-          </div>
-          <div id="coverDownloads" style="display:flex;flex-direction:column;gap:6px;font-size:13px;"></div>
-        </div>
-        <div class="card">
-          <h3 style="margin:0 0 10px;font-size:15px;">Live Proof &amp; 160px Store Readability</h3>
-          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">
-            <img id="coverProofImg" class="cover-img hidden" alt="Cover Proof (click to zoom)" />
-            <div>
-              <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">160px Store Thumbnail</div>
-              <img id="coverThumb160" class="thumb-160 hidden" alt="160px thumbnail preview" />
+            <div class="field" style="margin-bottom:10px;"><label>Back-Cover Blurb</label><textarea id="pBlurb" rows="3"></textarea></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button id="btnSavePubMeta" type="button">Save Specs (Auto-Syncs Cover)</button>
+              <button id="btnStageRelease" class="soft" type="button">Stage Release</button>
+              <button id="btnRequestPublish" class="primary" type="button">Request Final Release (Approval)</button>
             </div>
+            <div id="publishLog" class="small muted" style="margin-top:10px;"></div>
           </div>
-          <div id="coverStatus" style="margin-top:10px;font-size:13px;color:var(--muted);">Click "Sync from Book &amp; Render 300 DPI" to generate your cover directly from this book's metadata and live spine width.</div>
         </div>
       </div>
-    </div>
+    </main>
 
-    <!-- PUBLISH STUDIO -->
-    <div id="studio-publish" class="hidden">
-      <div class="bound-banner">
-        <span><strong>Publish</strong> — compiles interior, metadata, and 300 DPI cover straight from this book.</span>
-      </div>
-      <div class="card">
-        <div class="field-grid">
-          <div class="field"><label>Trim Size</label><select id="pTrim"><option value="6x9">6×9 in</option><option value="5.5x8.5">5.5×8.5 in</option><option value="5x8">5×8 in</option></select></div>
-          <div class="field"><label>Paper Stock</label><select id="pPaper"><option value="cream">Cream</option><option value="white">White</option></select></div>
-          <div class="field"><label>ISBN</label><input id="pIsbn" /></div>
-          <div class="field"><label>Series</label><input id="pSeries" /></div>
+    <!-- PERSISTENT STORY COACH RAIL -->
+    <aside id="assistantRail" class="rail">
+      <div class="rail-head">
+        <div>
+          <strong style="font-size:13.5px;">Story Coach</strong>
+          <div class="small muted" style="font-size:11px;">Pantser → Plotter · Proposals first</div>
         </div>
-        <div class="field" style="margin-bottom:12px;"><label>Back-Cover Blurb</label><textarea id="pBlurb" rows="3"></textarea></div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <button id="btnSavePubMeta" type="button">Save Book Specs (Auto-Syncs Cover)</button>
-          <button id="btnStageRelease" class="soft" type="button">Stage Release Package</button>
-          <button id="btnRequestPublish" class="primary" type="button">Request Final Release (Approval)</button>
-        </div>
-        <div id="publishLog" style="margin-top:12px;font-size:13px;color:var(--muted);"></div>
+        <select id="laneSelect" aria-label="Story Coach Model"></select>
       </div>
-    </div>
-  </main>
-
-  <!-- PERSISTENT ASSISTANT RAIL -->
-  <aside id="assistantRail" class="rail">
-    <div class="rail-head">
-      <strong style="font-size:13.5px;">Assistant</strong>
-      <select id="laneSelect" aria-label="Assistant Model">
-        <option value="qwen-aule-local">Local Qwen4 (Aule)</option>
-        <option value="claude-opus-5-5">Claude Opus</option>
-        <option value="codex-5-4">Codex</option>
-        <option value="agy">AGY</option>
-      </select>
-    </div>
-    <div id="chatFeed" class="chat-feed"></div>
-    <div class="rail-input">
-      <button id="railMic" class="mic-btn" type="button" title="Push to talk">🎙</button>
-      <input id="railInput" placeholder="Ask or say a command..." />
-      <button id="railSend" class="primary" type="button">Send</button>
-    </div>
-  </aside>
+      <div class="coach-chips">
+        <button data-coach-prompt="Help me work backward from my ending or premise to fill in missing outline beats and propose them." type="button">From Ending</button>
+        <button data-coach-prompt="Review my characters and ask me 3 sharp craft questions about their wants, flaws, wounds, and voices, plus propose any missing character cards." type="button">Deepen Characters</button>
+        <button data-coach-prompt="Investigate real-world details or help me invent rich sensory details for the locales in my scenes, and propose Locale cards." type="button">Locales</button>
+        <button data-coach-prompt="Check my current outline and diagnostics for pacing gaps, weak Swain Disasters, or continuity slips." type="button">Continuity Check</button>
+      </div>
+      <div id="chatFeed" class="chat-feed"></div>
+      <div class="rail-input">
+        <button id="railMic" class="mic-btn" type="button" title="Push to talk">🎙</button>
+        <input id="railInput" placeholder="Talk to your Story Coach..." />
+        <button id="railSend" class="primary" type="button">Send</button>
+      </div>
+    </aside>
+  </div>
 </div>
 
 <!-- MODALS -->
@@ -345,7 +560,7 @@
   <div id="modalBody" class="modal"></div>
 </div>
 
-<!-- Hidden sandboxed plugin container for installed MCP Apps widgets (opaque-origin sandbox) -->
+<!-- Sandboxed plugin container for installed MCP Apps widgets (opaque-origin sandbox) -->
 <div id="appsModalBg" class="modal-bg hidden" role="dialog" aria-modal="true">
   <div class="modal" style="max-width:760px;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -359,7 +574,15 @@
 
 <script>
 const CSRF_TOKEN = "__SOV_SHELL_TOKEN__";
-const state = { home: null, bundle: null, activeWorkId: null, activeSectionId: null, studio: "write", phase: "draft", cover: null, focusMode: false };
+const FORMAT_DEFAULTS = { short_story: 4500, novelette: 12000, novella: 28000, novel: 80000, epic_novel: 125000 };
+const STAGE_LABELS = {
+  prewriting: "1. Vision & Basics", planning: "2. Outlining", drafting: "3. Drafting",
+  revising: "4. Revising", editing: "5. Editorial Desk", publishing: "6. Cover & Press"
+};
+const state = {
+  home: null, status: null, bundle: null, activeWorkId: null, activeSectionId: null,
+  showBible: false, focusMode: false, chatsByWork: {}, selectedLane: "qwen-aule-local"
+};
 
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[m])); }
 async function apiGet(url) {
@@ -375,19 +598,107 @@ async function apiMut(method, url, body) {
   return d;
 }
 
-function addChat(role, text) {
-  const f = document.getElementById("chatFeed");
-  const d = document.createElement("div");
-  d.className = "msg " + role;
-  d.textContent = text;
-  f.appendChild(d);
-  f.scrollTop = f.scrollHeight;
+/* XSS-Safe Markdown Formatter (escapes HTML first!) */
+function renderSafeMarkdown(raw) {
+  const safe = esc(raw).replace(/\r\n/g, "\n");
+  const lines = safe.split("\n");
+  let html = "", inUl = false, inOl = false;
+  const closeLists = () => {
+    if (inUl) { html += "</ul>"; inUl = false; }
+    if (inOl) { html += "</ol>"; inOl = false; }
+  };
+  const inline = txt => txt
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) { closeLists(); continue; }
+    if (t.startsWith("### ")) { closeLists(); html += `<h4>${inline(t.slice(4))}</h4>`; continue; }
+    if (t.startsWith("## ") || t.startsWith("# ")) { closeLists(); html += `<h3>${inline(t.replace(/^#+\s*/, ""))}</h3>`; continue; }
+    if (t.startsWith("&gt; ")) { closeLists(); html += `<blockquote>${inline(t.slice(5))}</blockquote>`; continue; }
+    if (/^[-*•]\s+/.test(t)) {
+      if (inOl) { html += "</ol>"; inOl = false; }
+      if (!inUl) { html += "<ul>"; inUl = true; }
+      html += `<li>${inline(t.replace(/^[-*•]\s+/, ""))}</li>`;
+      continue;
+    }
+    if (/^\d+\.\s+/.test(t)) {
+      if (inUl) { html += "</ul>"; inUl = false; }
+      if (!inOl) { html += "<ol>"; inOl = true; }
+      html += `<li>${inline(t.replace(/^\d+\.\s+/, ""))}</li>`;
+      continue;
+    }
+    closeLists();
+    html += `<p>${inline(t)}</p>`;
+  }
+  closeLists();
+  return `<div class="md-body">${html}</div>`;
 }
 
-function showModal(html) {
-  document.getElementById("modalBody").innerHTML = html;
-  document.getElementById("modalBg").classList.remove("hidden");
+function workChat(wid) {
+  const key = wid || "_global";
+  if (!state.chatsByWork[key]) state.chatsByWork[key] = [];
+  return state.chatsByWork[key];
 }
+
+function renderChatInto(feedId) {
+  const feed = document.getElementById(feedId);
+  if (!feed) return;
+  const msgs = workChat(state.activeWorkId);
+  feed.innerHTML = msgs.map((m, mi) => {
+    if (m.role === "user") return `<div class="msg user">${esc(m.text)}</div>`;
+    const props = m.proposals || [];
+    const pend = props.filter(p => !p.status);
+    const propsHtml = props.length ? `
+      <div style="margin-top:6px;">
+        ${props.map((p, pi) => `
+          <div class="proposal-card ${p.status || ""}">
+            <div class="proposal-head"><span>✦ Proposal · ${esc(p.kind.replace("_", " "))}</span><span>${p.status === "applied" ? "✓ Added" : p.status === "dismissed" ? "Dismissed" : "Pending"}</span></div>
+            <div style="font-weight:600;font-size:12.5px;">${esc(p.title)}</div>
+            <div class="small muted" style="margin-top:2px;">${esc(p.summary)}</div>
+            ${!p.status ? `<div class="proposal-actions">
+              <button type="button" class="primary" data-apply-prop="${mi}:${pi}">+ Add to Book</button>
+              <button type="button" data-dismiss-prop="${mi}:${pi}">Dismiss</button>
+            </div>` : ""}
+          </div>`).join("")}
+        ${pend.length > 1 ? `<button type="button" class="soft" style="margin-top:6px;width:100%;" data-apply-all="${mi}">✦ Apply All (${pend.length})</button>` : ""}
+      </div>` : "";
+    const meta = m.model ? `<div class="small muted" style="font-size:10.5px;margin-top:5px;">via ${esc(m.model)}</div>` : "";
+    return `<div class="msg bot">${renderSafeMarkdown(m.text)}${propsHtml}${meta}</div>`;
+  }).join("");
+  feed.scrollTop = feed.scrollHeight;
+
+  feed.querySelectorAll("[data-apply-prop]").forEach(btn => btn.addEventListener("click", async () => {
+    const [mi, pi] = btn.dataset.applyProp.split(":").map(Number);
+    const prop = workChat(state.activeWorkId)[mi].proposals[pi];
+    btn.disabled = true;
+    try {
+      const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/proposals/apply`, { proposal: prop });
+      prop.status = "applied";
+      state.bundle = r.bundle;
+      renderActiveView();
+    } catch (e) { btn.disabled = false; alert(e.message); }
+  }));
+  feed.querySelectorAll("[data-dismiss-prop]").forEach(btn => btn.addEventListener("click", () => {
+    const [mi, pi] = btn.dataset.dismissProp.split(":").map(Number);
+    workChat(state.activeWorkId)[mi].proposals[pi].status = "dismissed";
+    renderChatInto(feedId);
+  }));
+  feed.querySelectorAll("[data-apply-all]").forEach(btn => btn.addEventListener("click", async () => {
+    const mi = Number(btn.dataset.applyAll);
+    const pend = workChat(state.activeWorkId)[mi].proposals.filter(p => !p.status);
+    btn.disabled = true;
+    try {
+      const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/proposals/apply`, { proposals: pend });
+      for (const p of pend) p.status = "applied";
+      state.bundle = r.bundle;
+      renderActiveView();
+    } catch (e) { btn.disabled = false; alert(e.message); }
+  }));
+}
+
+function showModal(html) { document.getElementById("modalBody").innerHTML = html; document.getElementById("modalBg").classList.remove("hidden"); }
 function closeModal() { document.getElementById("modalBg").classList.add("hidden"); }
 document.getElementById("modalBg").addEventListener("click", e => { if (e.target.id === "modalBg") closeModal(); });
 document.getElementById("btnCloseApps").addEventListener("click", () => document.getElementById("appsModalBg").classList.add("hidden"));
@@ -395,38 +706,51 @@ document.getElementById("appsModalBg").addEventListener("click", e => { if (e.ta
 
 function bindVoice(btnId, inputId, onSubmit) {
   const btn = document.getElementById(btnId);
+  if (!btn) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   btn.addEventListener("click", () => {
-    if (!SR) { alert("Voice input uses your browser's Speech Recognition API (supported in Chrome/Safari/Edge). You can type commands anytime."); return; }
+    if (!SR) { alert("Voice input uses your browser's Speech Recognition API (Chrome/Safari/Edge). You can type anytime."); return; }
     const rec = new SR();
     rec.lang = "en-US";
     btn.classList.add("listening");
-    rec.onresult = ev => {
-      const txt = ev.results[0][0].transcript;
-      document.getElementById(inputId).value = txt;
-      btn.classList.remove("listening");
-      onSubmit();
-    };
+    rec.onresult = ev => { document.getElementById(inputId).value = ev.results[0][0].transcript; btn.classList.remove("listening"); onSubmit(); };
     rec.onerror = () => btn.classList.remove("listening");
     rec.onend = () => btn.classList.remove("listening");
     rec.start();
   });
 }
 
+function populateLaneSelects(st) {
+  const pro = (st && st.coach_pro && st.coach_pro.configured);
+  const qm = (st && st.qwen_status && st.qwen_status.model) || "qwen4-35b-a3b";
+  const opts = [];
+  if (pro) opts.push(["story-coach-pro", "Claude Opus 5.5 (Story Coach · Default)"]);
+  opts.push(["qwen-aule-local", `Local Qwen4 (${qm})`]);
+  for (const sub of (st && st.enabled_subscriptions) || []) opts.push([sub, sub]);
+  if (pro && state.selectedLane === "qwen-aule-local" && !state._userPickedLane) state.selectedLane = "story-coach-pro";
+  for (const id of ["obLaneSelect", "laneSelect"]) {
+    const sel = document.getElementById(id);
+    if (!sel) continue;
+    sel.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}" ${v === state.selectedLane ? "selected" : ""}>${esc(l)}</option>`).join("");
+  }
+}
+
 function renderStatusHeader(st) {
   if (!st) return;
+  state.status = st;
+  populateLaneSelects(st);
   const packs = st.packs || [];
   document.getElementById("packBadge").textContent = `${packs.length} Installed Apps`;
+  const pro = st.coach_pro && st.coach_pro.configured;
   const qs = st.qwen_status || {};
-  const qb = document.getElementById("qwenBadge");
-  qb.textContent = qs.configured ? `Assistant: ${qs.model || "Local"}` : "Assistant: Ready";
-  qb.className = "pill " + (qs.configured ? "ok" : "");
+  const cb = document.getElementById("coachBadge");
+  cb.textContent = pro ? "Story Coach: Claude Opus + Local Qwen4" : qs.configured ? `Story Coach: ${qs.model}` : "Story Coach: Ready";
+  cb.className = "pill " + (pro || qs.configured ? "ok" : "");
   const pend = st.pending_approvals || [];
   const ab = document.getElementById("approvalBadge");
   ab.textContent = `${pend.length} Pending`;
   ab.className = "pill " + (pend.length ? "warn" : "ok");
-  const list = document.getElementById("installedAppsList");
-  list.innerHTML = packs.map(p => `<div class="card" style="margin:0;padding:12px;"><strong>${esc(p.name)}</strong><div style="font-size:12px;color:var(--muted);margin-top:4px;">${(p.tools||[]).length} actions available</div></div>`).join("");
+  document.getElementById("installedAppsList").innerHTML = packs.map(p => `<div class="card" style="margin:0;padding:12px;"><strong>${esc(p.name)}</strong><div class="small muted" style="margin-top:4px;">${(p.tools || []).length} actions available</div></div>`).join("");
 }
 
 async function loadHome() {
@@ -436,54 +760,104 @@ async function loadHome() {
   const a = data.author || {};
   const byline = [a.pen_name, ...(a.co_authors || [])].filter(Boolean).join(" & ");
   document.getElementById("authorLabel").textContent = `Default Byline: ${byline || "Author"}`;
-
   const sel = document.getElementById("workSelect");
   sel.innerHTML = `<option value="">Home</option>` + (data.works || []).map(w => `<option value="${esc(w.id)}" ${w.id === state.activeWorkId ? "selected" : ""}>${esc(w.title)}</option>`).join("");
-
   const grid = document.getElementById("worksGrid");
   grid.innerHTML = (data.works || []).map(w => `
     <article class="work-card" data-work-id="${esc(w.id)}">
-      <div class="meta-row"><span class="pill">${esc(w.doc_type.replace("_", " "))}</span><span class="pill">${esc(w.phase)}</span></div>
+      <div class="meta-row"><span class="pill">${esc(w.doc_type.replace("_", " "))}</span><span class="pill accent">${esc(STAGE_LABELS[w.phase] || w.phase)}</span></div>
       <h3>${esc(w.title)}</h3>
-      <div style="font-size:13px;color:var(--muted);">${esc((w.authors || []).join(" & "))}</div>
+      <div class="small muted">${esc((w.authors || []).join(" & "))}</div>
       <div class="meta-row"><span>${w.word_count} words</span><span>·</span><span>~${w.estimated_pages} pp</span><span>·</span><span>${w.milestone_count} drafts</span></div>
     </article>`).join("");
-  grid.querySelectorAll(".work-card").forEach(el => el.addEventListener("click", () => openWork(el.dataset.workId, "write")));
+  grid.querySelectorAll(".work-card").forEach(el => el.addEventListener("click", () => openWork(el.dataset.workId)));
 }
 
 function showHome() {
   state.activeWorkId = null;
   document.getElementById("workSelect").value = "";
-  document.getElementById("studioSeg").classList.add("hidden");
-  document.getElementById("mobileNav").classList.add("hidden");
-  document.getElementById("viewStudio").classList.add("hidden");
+  document.getElementById("draftPill").classList.add("hidden");
+  document.getElementById("btnToggleRail").classList.add("hidden");
+  document.getElementById("viewOnboarding").classList.add("hidden");
+  document.getElementById("viewStudioShell").classList.add("hidden");
   document.getElementById("viewHome").classList.remove("hidden");
   loadHome();
 }
 
-async function openWork(workId, studio = "write") {
+async function openWork(workId) {
   const data = await apiGet(`/api/vault/works/${encodeURIComponent(workId)}`);
   state.bundle = data.bundle;
   state.activeWorkId = workId;
-  state.phase = data.bundle.work.phase || "draft";
+  state.showBible = false;
   if (!state.activeSectionId || !data.bundle.sections.some(s => s.id === state.activeSectionId)) {
     state.activeSectionId = data.bundle.sections[0] ? data.bundle.sections[0].id : null;
   }
-  document.getElementById("viewHome").classList.add("hidden");
-  document.getElementById("viewStudio").classList.remove("hidden");
-  document.getElementById("studioSeg").classList.remove("hidden");
-  document.getElementById("mobileNav").classList.remove("hidden");
+  const chat = workChat(workId);
+  if (chat.length === 0) {
+    const w = data.bundle.work, lc = data.bundle.lifecycle;
+    const isOnboarding = lc.unlocked_stage === "prewriting";
+    chat.push({
+      role: "bot",
+      text: isOnboarding
+        ? `### Welcome to **${w.title}** — Let's Shape Your Story Basics\nTell me whatever spark you have—a character, a setting, an ending with no beginning, or just a rough premise.\n\nTogether we'll lock in the required basics on the right:\n- **Format, Target Length & Genre**\n- **Basic Plot (Premise & One-Sentence Logline)**\n- **Deep Meaning / Universal Truth**\n- **Core Characters & Setting (Story Bible Seeds)**\n- **Best Outline Style**\n\n**What sparked this story for you?**`
+        : `### Ready to Work on **${w.title}** (Draft ${lc.draft_number})\nYou're in **${STAGE_LABELS[lc.current_stage] || lc.current_stage}**. Ask me to brainstorm beats, deepen characters, investigate locales, or check continuity—everything comes as reviewable **Proposal Cards** with full Undo.`
+    });
+  }
   document.getElementById("workSelect").value = workId;
-  switchStudio(studio);
-  renderBundle();
+  renderActiveView();
 }
 
-function switchStudio(name) {
-  state.studio = name;
-  document.querySelectorAll("#studioSeg button").forEach(b => b.classList.toggle("active", b.dataset.studio === name));
-  for (const s of ["write", "world", "cover", "publish"]) {
-    document.getElementById("studio-" + s).classList.toggle("hidden", s !== name);
+function renderActiveView() {
+  const b = state.bundle;
+  if (!b) return;
+  const lc = b.lifecycle;
+  document.getElementById("btnUndo").disabled = !b.undo_available;
+  document.getElementById("btnRedo").disabled = !b.redo_available;
+  document.getElementById("draftPill").textContent = `Draft ${lc.draft_number}`;
+  document.getElementById("draftPill").classList.remove("hidden");
+  document.getElementById("viewHome").classList.add("hidden");
+
+  if (lc.unlocked_stage === "prewriting") {
+    document.getElementById("viewStudioShell").classList.add("hidden");
+    document.getElementById("btnToggleRail").classList.add("hidden");
+    document.getElementById("viewOnboarding").classList.remove("hidden");
+    renderOnboarding(b);
+  } else {
+    document.getElementById("viewOnboarding").classList.add("hidden");
+    document.getElementById("btnToggleRail").classList.remove("hidden");
+    document.getElementById("viewStudioShell").classList.remove("hidden");
+    renderWorkspace(b);
   }
+}
+
+function renderOnboarding(b) {
+  const w = b.work, lc = b.lifecycle;
+  document.getElementById("obHeading").textContent = `Set Up Basics: ${w.title}`;
+  document.getElementById("obPctLabel").textContent = `${lc.active_percent}% complete`;
+  document.getElementById("obProgFill").style.width = `${lc.active_percent}%`;
+  document.getElementById("obChecklist").innerHTML = (lc.active_checks || []).map(c =>
+    `<div class="basics-check ${c.ok ? "ok" : ""}"><span>${c.ok ? "☑" : "☐"}</span><span>${esc(c.label)}</span></div>`
+  ).join("");
+  document.getElementById("obTitle").value = w.title || "";
+  document.getElementById("obFormat").value = FORMAT_DEFAULTS[w.doc_type] ? w.doc_type : "novel";
+  document.getElementById("obTarget").value = w.target_words || 80000;
+  document.getElementById("obGenre").value = w.genre || "";
+  document.getElementById("obPremise").value = w.premise || "";
+  document.getElementById("obLogline").value = w.logline || "";
+  document.getElementById("obTruth").value = w.universal_truth || "";
+  document.getElementById("obEnding").value = w.pinned_ending || "";
+  const stSel = document.getElementById("obOutlineStyle");
+  stSel.innerHTML = `<option value="">-- Choose Outline Style --</option>` + Object.entries(lc.outline_styles || {}).map(([k, v]) =>
+    `<option value="${esc(k)}" ${w.outline_style === k ? "selected" : ""}>${esc(v.name)}${k === lc.recommended_style ? " (Recommended)" : ""}</option>`
+  ).join("");
+  const entries = b.entries || [];
+  document.getElementById("obSeedsList").innerHTML = entries.length
+    ? `<strong>Story Bible Seeds (${entries.length}):</strong> ` + entries.map(e => `<span class="pill" style="margin:2px;">${esc(e.name)} (${esc(e.entry_type)})</span>`).join("")
+    : "No Story Bible seeds yet—talk with your Story Coach or click '+ Add Character / Locale Seed'.";
+  const btnGo = document.getElementById("btnObContinue");
+  btnGo.disabled = !lc.can_advance;
+  btnGo.textContent = lc.can_advance ? "Enter The Infinite Codex Workspace →" : "Complete all required basics above to continue →";
+  renderChatInto("obChatFeed");
 }
 
 function runLocalStyleCheck(text) {
@@ -491,330 +865,531 @@ function runLocalStyleCheck(text) {
   const filters = (text.match(/\b(just|really|very|quite|basically|actually)\b/gi) || []).length;
   if (filters) issues.push(`Filter words (${filters}): consider tightening "just / really / very".`);
   const passive = (text.match(/\b(was|were|been|being)\s+\w+ed\b/gi) || []).length;
-  if (passive) issues.push(`Possible passive voice (${passive} match${passive===1?"":"es"}).`);
+  if (passive) issues.push(`Possible passive voice (${passive} match${passive === 1 ? "" : "es"}).`);
   const repeats = (text.match(/\b(\w+)\s+\1\b/gi) || []);
   if (repeats.length) issues.push(`Repeated adjacent words: ${repeats.slice(0, 3).join(", ")}.`);
   return issues;
 }
 
-function renderBundle() {
-  const b = state.bundle;
-  if (!b) return;
-  const w = b.work;
-  const isArticle = w.doc_type === "article" || w.doc_type === "essay";
-  document.getElementById("btnUndo").disabled = !b.undo_available;
-  document.getElementById("btnRedo").disabled = !b.redo_available;
+function renderWorkspace(b) {
+  const w = b.work, lc = b.lifecycle;
+  document.getElementById("studioMetaPill").textContent = `${w.doc_type.replace("_", " ")} · ${(w.target_words || 0).toLocaleString()}w${w.genre ? " · " + w.genre : ""}`;
 
-  // Phase bar (authentic author lingo!)
-  const phases = isArticle
-    ? [["concept","Pitch & Research"],["bible","Thesis & Outline"],["draft","First Draft"],["revise","Fact-Check"],["polish","Copyedit"],["publish","Publish"]]
-    : [["concept","Concept & Research"],["bible","Story Bible & Beats"],["draft","First Draft"],["revise","Dev Edit"],["polish","Line & Copyedit"],["publish","Publish"]];
-  const pb = document.getElementById("phaseBar");
-  pb.innerHTML = phases.map(([k, lbl]) => `<button type="button" class="phase-pill ${state.phase===k?"active":""}" data-phase="${k}">${lbl}</button>`).join("");
-  pb.querySelectorAll("button").forEach(btn => btn.addEventListener("click", async () => {
-    state.phase = btn.dataset.phase;
-    if (state.phase === "bible") { switchStudio("world"); return; }
-    if (state.phase === "publish") { switchStudio("publish"); return; }
-    await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { phase: state.phase } });
-    renderBundle();
+  // Stepper
+  const makeBtn = st => {
+    const cls = st.state === "current" ? "current" : st.locked ? "locked" : st.state === "completed" ? "completed" : "";
+    const ico = st.state === "current" ? "●" : st.locked ? "🔒" : "✓";
+    return `<button type="button" class="step-btn ${cls}" data-step="${st.id}" data-locked="${st.locked ? "1" : "0"}"><span>${ico}</span><span>${esc(STAGE_LABELS[st.id] || st.id)}</span></button>`;
+  };
+  const sts = lc.stages || [];
+  document.getElementById("codexSteps").innerHTML = sts.slice(0, 4).map((s, i) => (i ? `<span class="step-arrow">→</span>` : "") + makeBtn(s)).join("");
+  document.getElementById("editorialStep").innerHTML = sts[4] ? makeBtn(sts[4]) : "";
+  document.getElementById("publishingStep").innerHTML = sts[5] ? makeBtn(sts[5]) : "";
+  document.querySelectorAll("[data-step]").forEach(btn => btn.addEventListener("click", async () => {
+    if (btn.dataset.locked === "1") {
+      const missing = (lc.active_checks || []).filter(c => !c.ok).map(c => c.label);
+      const t = document.getElementById("lockToast");
+      t.innerHTML = `<span><strong>🔒 Stage Locked:</strong> Finish <strong>${esc(STAGE_LABELS[lc.current_stage])}</strong> first${missing.length ? " — remaining: " + esc(missing.join(" · ")) : " and click Advance"}.</span><button type="button" onclick="this.parentElement.classList.add('hidden')">OK</button>`;
+      t.classList.remove("hidden");
+      return;
+    }
+    document.getElementById("lockToast").classList.add("hidden");
+    const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { phase: btn.dataset.step } });
+    state.bundle = r.bundle; state.showBible = false;
+    renderActiveView();
   }));
 
-  document.getElementById("paneConcept").classList.toggle("hidden", state.phase !== "concept");
-  document.getElementById("paneDraft").classList.toggle("hidden", state.phase === "concept");
-  document.getElementById("paneChecks").classList.toggle("hidden", !(state.phase === "revise" || state.phase === "polish"));
+  const advLabel = lc.current_stage === "revising" ? "Hand Off to Editing →" : lc.next_stage ? `Advance to ${STAGE_LABELS[lc.next_stage]} →` : "";
+  document.getElementById("gateBar").innerHTML = `
+    <div class="gate-checks">
+      <span><strong>${esc(STAGE_LABELS[lc.current_stage])} Readiness:</strong> <span class="prog-track"><span class="prog-fill" style="width:${lc.active_percent}%"></span></span> ${lc.active_percent}%</span>
+      ${(lc.active_checks || []).map(c => `<span class="chk ${c.ok ? "ok" : ""}">${c.ok ? "✓" : "○"} ${esc(c.label)}</span>`).join("")}
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      ${lc.current_stage === "revising" ? `<button id="btnNextDraft" class="soft" type="button">↺ Start Draft ${lc.draft_number + 1}</button>` : ""}
+      ${lc.next_stage ? `<button id="btnAdvanceStage" class="primary" type="button" ${lc.can_advance ? "" : "disabled"}>${esc(advLabel)}</button>` : ""}
+    </div>`;
+  const adv = document.getElementById("btnAdvanceStage");
+  if (adv) adv.addEventListener("click", async () => {
+    try {
+      const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/stage/advance`, {});
+      state.bundle = r.bundle;
+      renderActiveView();
+    } catch (e) { alert(e.message); }
+  });
+  const nd = document.getElementById("btnNextDraft");
+  if (nd) nd.addEventListener("click", () => showModal(`
+    <h3>Start Draft ${lc.draft_number + 1} (Multi-Draft Cycle)</h3>
+    <p class="small muted">Draft ${lc.draft_number} is archived safely in Draft Milestones. Where do you want to re-enter Infinite Codex?</p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin:12px 0;">
+      <button type="button" class="primary" id="ndPlan">Return to Stage 2: Outlining</button>
+      <button type="button" id="ndDraft">Return to Stage 3: Drafting</button>
+      <button type="button" id="ndPre">Return to Stage 1: Vision &amp; Basics</button>
+    </div>`));
+  const bindNd = (id, ret) => { const el = document.getElementById(id); if (el) el.addEventListener("click", async () => { const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/drafts/next`, { return_to: ret }); state.bundle = r.bundle; closeModal(); renderActiveView(); }); };
+  bindNd("ndPlan", "planning"); bindNd("ndDraft", "drafting"); bindNd("ndPre", "prewriting");
 
-  // Concept fields
+  // Show active stage app container
+  const st = lc.current_stage;
+  document.getElementById("stageCodexWrap").classList.toggle("hidden", st === "editing" || st === "publishing");
+  document.getElementById("stageEditorialWrap").classList.toggle("hidden", st !== "editing");
+  document.getElementById("stagePublishingWrap").classList.toggle("hidden", st !== "publishing");
+
+  // Outline Tree (grouped Acts -> Chapters -> Scenes)
+  const sl = document.getElementById("sectionsList");
+  const acts = [...new Set((b.sections || []).map(s => s.act_title || "Act I"))];
+  let seq = 0;
+  sl.innerHTML = acts.map(act => {
+    const aSecs = (b.sections || []).filter(s => (s.act_title || "Act I") === act);
+    const chaps = [...new Set(aSecs.map(s => s.chapter_title || "Chapter 1"))];
+    return `<div class="act-head"><span>${esc(act)}</span><span>${aSecs.length}</span></div>` + chaps.map(ch =>
+      `<div class="chap-head">${esc(ch)}</div>` + aSecs.filter(s => (s.chapter_title || "Chapter 1") === ch).map(s => {
+        seq += 1;
+        return `<div class="list-item ${s.id === state.activeSectionId ? "active" : ""}" data-sid="${esc(s.id)}">
+          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>S${String(seq).padStart(2, "0")}</strong> ${esc(s.title)}</span>
+          <span class="small muted">${s.word_count}w</span>
+        </div>`;
+      }).join("")
+    ).join("");
+  }).join("") || `<div class="small muted">No scenes yet.</div>`;
+  sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", () => { state.activeSectionId = el.dataset.sid; state.showBible = false; renderWorkspace(state.bundle); }));
+
+  // Bible mini & full
+  document.getElementById("bibleMini").textContent = `${(b.entries || []).length} entries (${(b.entries || []).filter(e => e.entry_type === "character").length} chars, ${(b.entries || []).filter(e => e.entry_type === "location").length} locales)`;
+  document.getElementById("worldName").textContent = (b.world && b.world.name) || "Story Bible";
+  const renderEntry = e => `<div style="padding:8px 0;border-bottom:1px solid var(--surface-2);display:flex;justify-content:space-between;gap:8px;"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.entry_type)}</span> ${e.timeline_date ? `<span class="small muted">${esc(e.timeline_date)}</span>` : ""}<div class="small muted" style="margin-top:3px;">${esc(e.summary)}</div></div><button type="button" data-cut-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;align-self:start;">Archive</button></div>`;
+  document.getElementById("factsList").innerHTML = (b.entries || []).filter(e => e.truth_mode === "real_fact").map(renderEntry).join("") || `<div class="small muted">No real facts or sources yet.</div>`;
+  document.getElementById("canonList").innerHTML = (b.entries || []).filter(e => e.truth_mode !== "real_fact").map(renderEntry).join("") || `<div class="small muted">No fictional canon yet.</div>`;
+  document.querySelectorAll("[data-cut-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("DELETE", `/api/vault/entries/${encodeURIComponent(btn.dataset.cutEntry)}`); await openWork(w.id); }));
+
+  // Milestones & Cutting Room
+  const ml = document.getElementById("milestonesList");
+  ml.innerHTML = (b.milestones || []).map(m => `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;gap:6px;"><span>${esc(m.name)} (${m.word_count}w)</span><button type="button" data-restore-ms="${esc(m.id)}" style="padding:2px 6px;font-size:11px;">Restore</button></div>`).join("") || "None yet.";
+  ml.querySelectorAll("[data-restore-ms]").forEach(btn => btn.addEventListener("click", async () => {
+    const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/milestones/${encodeURIComponent(btn.dataset.restoreMs)}/restore`, {});
+    state.bundle = r.bundle; renderActiveView();
+  }));
+  document.getElementById("scrapList").innerHTML = (b.scrapbook || []).slice(0, 6).map(it => `<div style="padding:3px 0;">• ${esc(it.title)}</div>`).join("") || "Empty — cut scenes stay safe here.";
+
+  // Toggle center pane inside Codex
+  document.getElementById("paneBible").classList.toggle("hidden", !state.showBible);
+  document.getElementById("panePrewriting").classList.toggle("hidden", state.showBible || st !== "prewriting");
+  document.getElementById("panePlanning").classList.toggle("hidden", state.showBible || st !== "planning");
+  document.getElementById("paneDraft").classList.toggle("hidden", state.showBible || st !== "drafting");
+  document.getElementById("paneRevising").classList.toggle("hidden", state.showBible || st !== "revising");
+
+  // Populate Stage 1 Vision fields
   document.getElementById("cTitle").value = w.title || "";
-  document.getElementById("cSubtitle").value = w.subtitle || "";
+  document.getElementById("cFormat").value = FORMAT_DEFAULTS[w.doc_type] ? w.doc_type : "novel";
   document.getElementById("cTargetWords").value = w.target_words || 80000;
+  document.getElementById("cGenre").value = w.genre || "";
   document.getElementById("cTruth").value = w.universal_truth || "";
   document.getElementById("cLogline").value = w.logline || "";
   document.getElementById("cPremise").value = w.premise || "";
+  document.getElementById("cEnding").value = w.pinned_ending || "";
 
-  // Sections outline
-  document.getElementById("outlineHeading").textContent = isArticle ? "Sections" : "Chapters & Scenes";
-  const sl = document.getElementById("sectionsList");
-  sl.innerHTML = (b.sections || []).map(s => `<div class="list-item ${s.id===state.activeSectionId?"active":""}" data-sid="${esc(s.id)}"><span>${esc(s.title)}</span><span style="color:var(--muted);font-size:11.5px;">${s.word_count}w</span></div>`).join("") || `<div style="font-size:12px;color:var(--muted);">No sections yet.</div>`;
-  sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", () => { state.activeSectionId = el.dataset.sid; renderBundle(); }));
+  // Populate Stage 2 Planning style + Swain Card
+  const pSel = document.getElementById("planStyleSelect");
+  pSel.innerHTML = Object.entries(lc.outline_styles || {}).map(([k, v]) => `<option value="${esc(k)}" ${w.outline_style === k ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+  const curStyleObj = (lc.outline_styles || {})[w.outline_style];
+  document.getElementById("planBudgetRow").textContent = curStyleObj ? curStyleObj.summary : "Pick an outline style and click Apply to seed starter beats.";
 
   const activeSec = (b.sections || []).find(s => s.id === state.activeSectionId);
   if (activeSec) {
+    const sw = activeSec.swain || {};
+    const isSeq = activeSec.beat_type === "sequel";
+    document.getElementById("swBeatType").value = isSeq ? "sequel" : "scene";
+    document.getElementById("swSceneFields").classList.toggle("hidden", isSeq);
+    document.getElementById("swSequelFields").classList.toggle("hidden", !isSeq);
+    document.getElementById("swTitle").value = activeSec.title || "";
+    document.getElementById("swAct").value = activeSec.act_title || "Act I";
+    document.getElementById("swChap").value = activeSec.chapter_title || "Chapter 1";
+    document.getElementById("swGoalSum").value = activeSec.beat_goal || "";
+    document.getElementById("swGoal").value = sw.goal || "";
+    document.getElementById("swConflict").value = sw.conflict || "";
+    document.getElementById("swDisaster").value = sw.disaster || "";
+    document.getElementById("swEmotion").value = sw.emotion || "";
+    document.getElementById("swThought").value = sw.thought || "";
+    document.getElementById("swDecision").value = sw.decision || "";
+    document.getElementById("swAction").value = sw.action_to_new_goal || "";
+    document.getElementById("swPov").value = activeSec.pov || "";
+    document.getElementById("swLoc").value = activeSec.location || "";
+    document.getElementById("swDay").value = sw.day_number || "";
+    document.getElementById("swDate").value = activeSec.timeline_date || "";
+
+    // Drafting pane
     document.getElementById("secTitle").value = activeSec.title || "";
-    document.getElementById("secBeat").value = activeSec.beat_goal || "";
-    document.getElementById("secPov").value = activeSec.pov || "";
-    document.getElementById("secLoc").value = activeSec.location || "";
-    document.getElementById("secDate").value = activeSec.timeline_date || "";
     document.getElementById("secProse").value = activeSec.prose || "";
     document.getElementById("secWords").textContent = `${activeSec.word_count} words`;
+    const pin = document.getElementById("pinnedSwainSummary");
+    pin.className = "swain-box" + (isSeq ? " sequel-box" : "");
+    pin.innerHTML = isSeq
+      ? `<strong>Pinned Sequel Card:</strong> Emotion: ${esc(sw.emotion || "—")} · Thought: ${esc(sw.thought || "—")} · Decision: ${esc(sw.decision || "—")} · Action→Goal: ${esc(sw.action_to_new_goal || "—")}`
+      : `<strong>Pinned Scene Card (${esc(activeSec.pov || "POV unset")} · ${esc(activeSec.location || "Locale unset")}):</strong> Goal: ${esc(sw.goal || activeSec.beat_goal || "—")} · Conflict: ${esc(sw.conflict || "—")} · Disaster: ${esc(sw.disaster || "—")}`;
   }
 
-  // Milestones
-  const ml = document.getElementById("milestonesList");
-  ml.innerHTML = (b.milestones || []).map(m => `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;gap:6px;"><span>${esc(m.name)} (${m.word_count}w)</span><button type="button" data-restore-ms="${esc(m.id)}" style="padding:2px 7px;font-size:11px;">Restore</button></div>`).join("") || "No saved drafts yet.";
-  ml.querySelectorAll("[data-restore-ms]").forEach(btn => btn.addEventListener("click", async () => {
-    const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/milestones/${encodeURIComponent(btn.dataset.restoreMs)}/restore`, {});
-    state.bundle = r.bundle;
-    addChat("bot", "Restored draft milestone (an automatic safety backup of your previous work was saved first).");
-    renderBundle();
-  }));
-
-  // Cutting Room Floor
-  const sc = document.getElementById("scrapList");
-  sc.innerHTML = (b.scrapbook || []).slice(0, 8).map(it => `<div style="padding:5px 0;border-bottom:1px solid var(--surface-2);"><strong>${esc(it.title)}</strong> <span style="font-size:11px;color:var(--muted);">(${esc(it.kind)})</span></div>`).join("") || "Empty — cut scenes and stray ideas stay safe here.";
-
-  // Continuity & Style checks
-  const dl = document.getElementById("diagList");
-  dl.innerHTML = (b.diagnostics || []).map(d => `<div class="diag ${esc(d.severity)}">${esc(d.message)}</div>`).join("") || `<div class="diag">Continuity &amp; citation check: all clear.</div>`;
+  // Stage 4 Diagnostics & Stage 5 Editorial
+  const diags = b.diagnostics || [];
+  document.getElementById("diagList").innerHTML = diags.map(d => `<div class="diag ${esc(d.severity)}">${esc(d.message)}</div>`).join("") || `<div class="diag ok">✓ Zero continuity, Swain, timeline, or anachronism warnings!</div>`;
   const allProse = (b.sections || []).map(s => s.prose || "").join("\n");
-  const stIssues = runLocalStyleCheck(allProse);
-  document.getElementById("styleList").innerHTML = stIssues.map(msg => `<div class="diag">${esc(msg)}</div>`).join("") || `<div class="diag">Style sheet: clean prose, no filter-word or passive-voice flags.</div>`;
+  const stHtml = runLocalStyleCheck(allProse).map(msg => `<div class="diag">${esc(msg)}</div>`).join("") || `<div class="diag ok">✓ Style sheet clean.</div>`;
+  document.getElementById("styleList").innerHTML = stHtml;
+  document.getElementById("edStyleList").innerHTML = stHtml;
+  document.getElementById("edGalley").innerHTML = (b.sections || []).map(s => `<h4>${esc(s.title)}</h4><p>${esc(s.prose || "(Not yet drafted)").replace(/\n/g, "<br/>")}</p>`).join("");
 
-  // World Studio
-  document.getElementById("worldName").textContent = (b.world && b.world.name) || "World Notebook";
-  const facts = (b.entries || []).filter(e => e.truth_mode === "real_fact");
-  const canon = (b.entries || []).filter(e => e.truth_mode !== "real_fact");
-  const renderEntry = e => `<div style="padding:8px 0;border-bottom:1px solid var(--surface-2);display:flex;justify-content:space-between;gap:8px;"><div><strong>${esc(e.name)}</strong> <span class="pill" style="font-size:11px;">${esc(e.entry_type)}</span> ${e.timeline_date?`<span style="font-size:11.5px;color:var(--muted);">${esc(e.timeline_date)}</span>`:""}<div style="font-size:13px;color:var(--muted);margin-top:3px;">${esc(e.summary)}</div></div><button type="button" data-cut-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;align-self:start;">Archive</button></div>`;
-  document.getElementById("factsList").innerHTML = facts.map(renderEntry).join("") || `<div style="color:var(--muted);font-size:13px;">No real facts or research sources yet.</div>`;
-  document.getElementById("canonList").innerHTML = canon.map(renderEntry).join("") || `<div style="color:var(--muted);font-size:13px;">No characters, locations, or world rules yet.</div>`;
-  document.querySelectorAll("[data-cut-entry]").forEach(btn => btn.addEventListener("click", async () => {
-    await apiMut("DELETE", `/api/vault/entries/${encodeURIComponent(btn.dataset.cutEntry)}`);
-    await openWork(w.id, "world");
-  }));
-
-  // Cover Studio inherited banner (ZERO re-typing!)
+  // Stage 6 Publishing (Cover + Press bound to book!)
   const authors = (w.authors || []).join(" & ");
   document.getElementById("coverBoundBanner").innerHTML = `<span><strong>Bound to Book:</strong> ${esc(w.title)} · ${esc(authors)} · ${esc(w.trim_size)} ${esc(w.paper_stock)} · ~${w.estimated_pages} pp (spine ${w.spine_width_in} in)</span><span class="pill ok">Synced</span>`;
   if (w.cover_project_id) {
     const url = `/api/cover-files/${encodeURIComponent(w.cover_project_id)}/kdp_ebook.jpg?t=${Date.now()}`;
-    const img = document.getElementById("coverProofImg");
-    const t160 = document.getElementById("coverThumb160");
-    img.src = url; t160.src = url;
-    img.classList.remove("hidden"); t160.classList.remove("hidden");
+    const img = document.getElementById("coverProofImg"), t160 = document.getElementById("coverThumb160");
+    img.src = url; t160.src = url; img.classList.remove("hidden"); t160.classList.remove("hidden");
   }
-
-  // Publish fields
   document.getElementById("pTrim").value = w.trim_size || "6x9";
   document.getElementById("pPaper").value = w.paper_stock || "cream";
   document.getElementById("pIsbn").value = w.isbn || "";
   document.getElementById("pSeries").value = w.series_name || "";
   document.getElementById("pBlurb").value = w.blurb || "";
+  renderChatInto("chatFeed");
 }
 
-async function sendIntent(text, fromHome = false) {
-  const prompt = text.trim();
-  if (!prompt) return;
-  if (!fromHome) addChat("user", prompt);
-  const lane = document.getElementById("laneSelect").value;
+async function sendCoachMessage(rawText, feedId) {
+  const txt = (rawText || "").trim();
+  if (!txt) return;
+  const chat = workChat(state.activeWorkId);
+  const history = chat.slice(-6).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.text }));
+  chat.push({ role: "user", text: txt });
+  chat.push({ role: "bot", text: "*Story Coach is thinking...*" });
+  renderChatInto(feedId);
   try {
-    const res = await apiMut("POST", "/api/vault/intent", { prompt, active_work_id: state.activeWorkId, lane });
-    if (fromHome) document.getElementById("homeReply").textContent = res.reply;
-    else addChat("bot", res.reply);
-    if (res.action === "open_work" && res.work_id) {
-      await loadHome();
-      await openWork(res.work_id, res.studio || "write");
-      addChat("bot", res.reply);
-    } else if (res.action === "switch_studio" && res.studio) {
-      if (state.activeWorkId) await openWork(state.activeWorkId, res.studio);
-    } else if (state.activeWorkId) {
-      await openWork(state.activeWorkId, state.studio);
-    } else {
-      await loadHome();
-    }
-  } catch (err) {
-    if (fromHome) document.getElementById("homeReply").textContent = `Error: ${err.message}`;
-    else addChat("bot", `Error: ${err.message}`);
+    const res = await apiMut("POST", "/api/vault/intent", {
+      prompt: txt, active_work_id: state.activeWorkId, lane: state.selectedLane, history
+    });
+    chat.pop();
+    chat.push({ role: "bot", text: res.reply || "Done.", proposals: res.proposals || [], model: res.model || state.selectedLane });
+    if (res.action === "open_work" && res.work_id) { await openWork(res.work_id); return; }
+    if (state.activeWorkId) {
+      const fresh = await apiGet(`/api/vault/works/${encodeURIComponent(state.activeWorkId)}`);
+      state.bundle = fresh.bundle;
+      renderActiveView();
+    } else renderChatInto(feedId);
+  } catch (e) {
+    chat.pop();
+    chat.push({ role: "bot", text: `**Coach note:** ${e.message}` });
+    renderChatInto(feedId);
   }
 }
 
-// Wire top controls
+/* Wire Events */
 document.getElementById("btnHome").addEventListener("click", showHome);
-document.getElementById("workSelect").addEventListener("change", e => e.target.value ? openWork(e.target.value, "write") : showHome());
-document.querySelectorAll("#studioSeg button").forEach(b => b.addEventListener("click", () => switchStudio(b.dataset.studio)));
+document.getElementById("btnObBackHome").addEventListener("click", showHome);
+document.getElementById("workSelect").addEventListener("change", e => { if (e.target.value) openWork(e.target.value); else showHome(); });
 document.getElementById("btnToggleRail").addEventListener("click", () => document.getElementById("viewStudio").classList.toggle("rail-closed"));
-document.getElementById("btnFocus").addEventListener("click", () => document.getElementById("viewStudio").classList.toggle("rail-closed"));
-document.getElementById("btnUndo").addEventListener("click", async () => { const r = await apiMut("POST", "/api/vault/undo", {}); addChat("bot", `Undone: ${r.summary || r.message}`); if (state.activeWorkId) await openWork(state.activeWorkId, state.studio); else await loadHome(); });
-document.getElementById("btnRedo").addEventListener("click", async () => { const r = await apiMut("POST", "/api/vault/redo", {}); addChat("bot", `Redone: ${r.summary || r.message}`); if (state.activeWorkId) await openWork(state.activeWorkId, state.studio); else await loadHome(); });
-document.getElementById("mTabCanvas").addEventListener("click", () => { document.getElementById("studioCanvas").classList.remove("m-hide"); document.getElementById("assistantRail").classList.add("m-hide"); });
-document.getElementById("mTabRail").addEventListener("click", () => { document.getElementById("studioCanvas").classList.add("m-hide"); document.getElementById("assistantRail").classList.remove("m-hide"); });
-document.getElementById("btnOpenApps").addEventListener("click", () => document.getElementById("appsModalBg").classList.remove("hidden"));
+for (const id of ["obLaneSelect", "laneSelect"]) {
+  document.getElementById(id).addEventListener("change", e => {
+    state.selectedLane = e.target.value;
+    state._userPickedLane = true;
+    populateLaneSelects(state.status);
+  });
+}
 
-// Approvals modal
-document.getElementById("approvalBadge").addEventListener("click", async () => {
-  const st = await apiGet("/api/status");
-  renderStatusHeader(st);
-  const pend = st.pending_approvals || [];
-  const rows = pend.map(t => `<div class="card" style="margin-bottom:8px;"><strong>${esc(t.tool_name)}</strong><div style="font-size:12.5px;color:var(--muted);margin:4px 0 8px;">${esc(t.summary || t.args_json)}</div><div style="display:flex;gap:8px;"><button class="primary" data-ap="${esc(t.ticket_id)}" data-dec="approved">Approve &amp; Run</button><button class="danger-soft" data-ap="${esc(t.ticket_id)}" data-dec="rejected">Reject</button></div></div>`).join("") || `<p style="color:var(--muted);">No pending approvals.</p>`;
-  showModal(`<h3>Approvals</h3>${rows}<button type="button" onclick="closeModal()">Close</button>`);
-  document.querySelectorAll("[data-ap]").forEach(b => b.addEventListener("click", async () => {
-    await apiMut("POST", `/api/approvals/${encodeURIComponent(b.dataset.ap)}`, { decision: b.dataset.dec, note: "Decided in SovereignWorks" });
-    closeModal();
-    await loadHome();
-    if (state.activeWorkId) await openWork(state.activeWorkId, state.studio);
-  }));
+async function runHomeIntent() {
+  const inp = document.getElementById("homeInput");
+  const txt = inp.value.trim();
+  if (!txt) return;
+  inp.value = "";
+  document.getElementById("homeReply").textContent = "Working...";
+  try {
+    const r = await apiMut("POST", "/api/vault/intent", { prompt: txt, lane: state.selectedLane });
+    document.getElementById("homeReply").textContent = r.reply || "Done.";
+    if (r.action === "open_work" && r.work_id) { await loadHome(); await openWork(r.work_id); }
+  } catch (e) { document.getElementById("homeReply").textContent = e.message; }
+}
+document.getElementById("homeGo").addEventListener("click", runHomeIntent);
+document.getElementById("homeInput").addEventListener("keydown", e => { if (e.key === "Enter") runHomeIntent(); });
+bindVoice("homeMic", "homeInput", runHomeIntent);
+bindVoice("obMic", "obInput", () => document.getElementById("obSend").click());
+bindVoice("railMic", "railInput", () => document.getElementById("railSend").click());
+
+document.getElementById("obSend").addEventListener("click", () => {
+  const inp = document.getElementById("obInput");
+  const t = inp.value; inp.value = "";
+  sendCoachMessage(t, "obChatFeed");
+});
+document.getElementById("obInput").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("obSend").click(); });
+document.querySelectorAll("[data-ob-prompt]").forEach(btn => btn.addEventListener("click", () => sendCoachMessage(btn.dataset.obPrompt, "obChatFeed")));
+
+document.getElementById("railSend").addEventListener("click", () => {
+  const inp = document.getElementById("railInput");
+  const t = inp.value; inp.value = "";
+  sendCoachMessage(t, "chatFeed");
+});
+document.getElementById("railInput").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("railSend").click(); });
+document.querySelectorAll("[data-coach-prompt]").forEach(btn => btn.addEventListener("click", () => sendCoachMessage(btn.dataset.coachPrompt, "chatFeed")));
+
+document.getElementById("obFormat").addEventListener("change", e => {
+  document.getElementById("obTarget").value = FORMAT_DEFAULTS[e.target.value] || 80000;
 });
 
-// Home & Rail commands + Voice
-const runHome = () => { const el = document.getElementById("homeInput"); const v = el.value; el.value = ""; sendIntent(v, true); };
-const runRail = () => { const el = document.getElementById("railInput"); const v = el.value; el.value = ""; sendIntent(v, false); };
-document.getElementById("homeGo").addEventListener("click", runHome);
-document.getElementById("homeInput").addEventListener("keydown", e => { if (e.key === "Enter") runHome(); });
-document.getElementById("railSend").addEventListener("click", runRail);
-document.getElementById("railInput").addEventListener("keydown", e => { if (e.key === "Enter") runRail(); });
-bindVoice("homeMic", "homeInput", runHome);
-bindVoice("railMic", "railInput", runRail);
+document.getElementById("btnObSave").addEventListener("click", async () => {
+  const w = state.bundle.work;
+  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, {
+    patch: {
+      title: document.getElementById("obTitle").value.trim() || w.title,
+      doc_type: document.getElementById("obFormat").value,
+      target_words: parseInt(document.getElementById("obTarget").value, 10) || 80000,
+      genre: document.getElementById("obGenre").value.trim(),
+      premise: document.getElementById("obPremise").value,
+      logline: document.getElementById("obLogline").value,
+      universal_truth: document.getElementById("obTruth").value,
+      pinned_ending: document.getElementById("obEnding").value,
+      outline_style: document.getElementById("obOutlineStyle").value
+    }
+  });
+  state.bundle = r.bundle;
+  renderActiveView();
+});
 
-// Modals: New Work, Edit Author, Add Entry
+document.getElementById("btnObContinue").addEventListener("click", async () => {
+  const w = state.bundle.work;
+  try {
+    if (w.outline_style && !(state.bundle.sections || []).length) {
+      await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/outline/apply`, { style: w.outline_style, seed_beats: true });
+    }
+    const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/stage/advance`, {});
+    state.bundle = r.bundle;
+    if (r.bundle.sections.length) state.activeSectionId = r.bundle.sections[0].id;
+    renderActiveView();
+  } catch (e) { alert(e.message); }
+});
+
+function openAddBibleModal() {
+  const wid = state.bundle.work.world_id;
+  showModal(`
+    <h3>Add Story Bible Entry</h3>
+    <div class="field-grid">
+      <div class="field"><label>Truth Mode</label><select id="eMode"><option value="fictional_canon">Fictional Canon</option><option value="real_fact">Real Fact / Historical</option></select></div>
+      <div class="field"><label>Type</label><select id="eType"><option value="character">Character</option><option value="location">Locale / Setting</option><option value="event">Historical Event</option><option value="world_rule">World / Magic Rule</option></select></div>
+    </div>
+    <div class="field" style="margin-bottom:8px;"><label>Name</label><input id="eName" placeholder="e.g. Mira Thorne or Buffalo Grain Elevators" /></div>
+    <div class="field" style="margin-bottom:8px;"><label>Era / Date (optional)</label><input id="eDate" placeholder="e.g. 1923" /></div>
+    <div class="field" style="margin-bottom:12px;"><label>Craft Details (Want, Flaw, Voice / Sights, Sounds, Rules)</label><textarea id="eSum" rows="3"></textarea></div>
+    <button id="eSave" class="primary" type="button">Add Entry</button>`);
+  document.getElementById("eSave").addEventListener("click", async () => {
+    const name = document.getElementById("eName").value.trim();
+    if (!name) return;
+    await apiMut("POST", `/api/vault/worlds/${encodeURIComponent(wid)}/entries`, {
+      truth_mode: document.getElementById("eMode").value, entry_type: document.getElementById("eType").value,
+      name, timeline_date: document.getElementById("eDate").value.trim(), summary: document.getElementById("eSum").value.trim()
+    });
+    closeModal();
+    await openWork(state.activeWorkId);
+  });
+}
+document.getElementById("btnObAddSeed").addEventListener("click", openAddBibleModal);
+document.getElementById("btnAddEntry").addEventListener("click", openAddBibleModal);
+
 document.getElementById("btnNewWork").addEventListener("click", () => {
-  showModal(`<h3>New Work</h3>
-    <div class="field" style="margin-bottom:10px;"><label>Title</label><input id="nwTitle" placeholder="e.g. Shadows of 1923 Buffalo" /></div>
-    <div class="field" style="margin-bottom:10px;"><label>Kind</label><select id="nwType"><option value="novel">Novel</option><option value="short_story">Short Story</option><option value="article">Article</option><option value="essay">Essay</option></select></div>
-    <div class="field" style="margin-bottom:12px;"><label>Initial Premise (optional)</label><textarea id="nwPremise" rows="2"></textarea></div>
-    <div style="display:flex;gap:8px;"><button id="nwCreate" class="primary" type="button">Create Work</button><button type="button" onclick="closeModal()">Cancel</button></div>`);
+  showModal(`
+    <h3>Start a New Fiction Story</h3>
+    <p class="small muted">Give it a working title (you can change it anytime) and enter the Guided Story Setup box with your Story Coach.</p>
+    <div class="field" style="margin-bottom:10px;"><label>Working Title</label><input id="nwTitle" placeholder="e.g. The Glass Tide" /></div>
+    <div class="field" style="margin-bottom:12px;"><label>Starting Format</label>
+      <select id="nwType">
+        <option value="novel">Novel (50k–110k words)</option><option value="novella">Novella (17.5k–40k words)</option>
+        <option value="short_story">Short Story (1.5k–7.5k words)</option><option value="epic_novel">Epic Novel (110k+ words)</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button type="button" onclick="closeModal()">Cancel</button>
+      <button id="nwCreate" class="primary" type="button">Start Story Setup →</button>
+    </div>`);
   document.getElementById("nwCreate").addEventListener("click", async () => {
-    const title = document.getElementById("nwTitle").value.trim();
-    if (!title) return;
-    const r = await apiMut("POST", "/api/vault/works", { title, doc_type: document.getElementById("nwType").value, premise: document.getElementById("nwPremise").value });
+    const title = document.getElementById("nwTitle").value.trim() || "Untitled Story";
+    const dtype = document.getElementById("nwType").value;
+    const r = await apiMut("POST", "/api/vault/works", { title, doc_type: dtype, target_words: FORMAT_DEFAULTS[dtype] || 80000 });
     closeModal();
     await loadHome();
-    await openWork(r.bundle.work.id, "write");
+    await openWork(r.bundle.work.id);
   });
 });
 
 document.getElementById("btnEditAuthor").addEventListener("click", () => {
   const a = (state.home && state.home.author) || {};
-  showModal(`<h3>Default Author Profile</h3>
-    <div class="field" style="margin-bottom:10px;"><label>Primary Pen Name</label><input id="apName" value="${esc(a.pen_name||"")}" /></div>
-    <div class="field" style="margin-bottom:10px;"><label>Co-Authors (comma separated)</label><input id="apCo" value="${esc((a.co_authors||[]).join(", "))}" /></div>
-    <div class="field" style="margin-bottom:12px;"><label>Short Bio</label><textarea id="apBio" rows="2">${esc(a.bio||"")}</textarea></div>
-    <div style="display:flex;gap:8px;"><button id="apSave" class="primary" type="button">Save Profile</button><button type="button" onclick="closeModal()">Cancel</button></div>`);
-  document.getElementById("apSave").addEventListener("click", async () => {
-    const co = document.getElementById("apCo").value.split(",").map(x => x.trim()).filter(Boolean);
-    await apiMut("POST", "/api/vault/author", { pen_name: document.getElementById("apName").value, co_authors: co, bio: document.getElementById("apBio").value });
-    closeModal();
-    await loadHome();
+  showModal(`
+    <h3>Default Author Byline</h3>
+    <div class="field" style="margin-bottom:10px;"><label>Primary Pen Name</label><input id="aPen" value="${esc(a.pen_name || "")}" /></div>
+    <div class="field" style="margin-bottom:12px;"><label>Co-Authors (comma separated)</label><input id="aCo" value="${esc((a.co_authors || []).join(", "))}" /></div>
+    <button id="aSave" class="primary" type="button">Save Byline</button>`);
+  document.getElementById("aSave").addEventListener("click", async () => {
+    await apiMut("POST", "/api/vault/author", { pen_name: document.getElementById("aPen").value.trim(), co_authors: document.getElementById("aCo").value.split(",").map(s => s.trim()).filter(Boolean) });
+    closeModal(); loadHome();
   });
 });
 
-// Write Studio saves & actions
 document.getElementById("btnSaveConcept").addEventListener("click", async () => {
   const w = state.bundle.work;
-  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { title: document.getElementById("cTitle").value, subtitle: document.getElementById("cSubtitle").value, target_words: Number(document.getElementById("cTargetWords").value || 80000), universal_truth: document.getElementById("cTruth").value, logline: document.getElementById("cLogline").value, premise: document.getElementById("cPremise").value } });
-  state.bundle = r.bundle;
-  addChat("bot", "Saved concept updates (and synced bound Cover if present).");
-  renderBundle();
+  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, {
+    patch: {
+      title: document.getElementById("cTitle").value.trim(), doc_type: document.getElementById("cFormat").value,
+      target_words: parseInt(document.getElementById("cTargetWords").value, 10) || 80000, genre: document.getElementById("cGenre").value.trim(),
+      universal_truth: document.getElementById("cTruth").value, logline: document.getElementById("cLogline").value,
+      premise: document.getElementById("cPremise").value, pinned_ending: document.getElementById("cEnding").value
+    }
+  });
+  state.bundle = r.bundle; renderActiveView();
 });
 
-document.getElementById("btnAddSection").addEventListener("click", async () => {
-  const title = prompt("New chapter or section title:", "New Scene");
-  if (!title) return;
-  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/sections`, { title });
+document.getElementById("btnApplyOutlineStyle").addEventListener("click", async () => {
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/outline/apply`, {
+    style: document.getElementById("planStyleSelect").value, seed_beats: true
+  });
   state.bundle = r.bundle;
-  state.activeSectionId = r.section.id;
-  renderBundle();
+  if (r.bundle.sections.length && !state.activeSectionId) state.activeSectionId = r.bundle.sections[0].id;
+  renderActiveView();
 });
+
+document.getElementById("swBeatType").addEventListener("change", e => {
+  const isSeq = e.target.value === "sequel";
+  document.getElementById("swSceneFields").classList.toggle("hidden", isSeq);
+  document.getElementById("swSequelFields").classList.toggle("hidden", !isSeq);
+});
+
+document.getElementById("btnSaveSwain").addEventListener("click", async () => {
+  if (!state.activeSectionId) return;
+  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
+    patch: {
+      title: document.getElementById("swTitle").value.trim(), act_title: document.getElementById("swAct").value.trim(),
+      chapter_title: document.getElementById("swChap").value.trim(), beat_goal: document.getElementById("swGoalSum").value,
+      beat_type: document.getElementById("swBeatType").value, pov: document.getElementById("swPov").value,
+      location: document.getElementById("swLoc").value, timeline_date: document.getElementById("swDate").value.trim(),
+      swain: {
+        goal: document.getElementById("swGoal").value, conflict: document.getElementById("swConflict").value,
+        disaster: document.getElementById("swDisaster").value, emotion: document.getElementById("swEmotion").value,
+        thought: document.getElementById("swThought").value, decision: document.getElementById("swDecision").value,
+        action_to_new_goal: document.getElementById("swAction").value, day_number: document.getElementById("swDay").value.trim()
+      }
+    }
+  });
+  state.bundle = r.bundle; renderActiveView();
+});
+
+async function addNewBeat(btype) {
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/sections`, {
+    title: btype === "sequel" ? "New Sequel" : "New Scene", beat_type: btype, beat_goal: "Define beat goal..."
+  });
+  state.bundle = r.bundle; state.activeSectionId = r.section.id; state.showBible = false; renderActiveView();
+}
+document.getElementById("btnAddScene").addEventListener("click", () => addNewBeat("scene"));
+document.getElementById("btnAddSequel").addEventListener("click", () => addNewBeat("sequel"));
+document.getElementById("btnToggleBible").addEventListener("click", () => { state.showBible = true; renderWorkspace(state.bundle); });
+document.getElementById("btnCloseBible").addEventListener("click", () => { state.showBible = false; renderWorkspace(state.bundle); });
 
 document.getElementById("btnSaveSec").addEventListener("click", async () => {
   if (!state.activeSectionId) return;
-  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, { patch: { title: document.getElementById("secTitle").value, beat_goal: document.getElementById("secBeat").value, pov: document.getElementById("secPov").value, location: document.getElementById("secLoc").value, timeline_date: document.getElementById("secDate").value, prose: document.getElementById("secProse").value } });
-  state.bundle = r.bundle;
-  renderBundle();
+  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
+    patch: { title: document.getElementById("secTitle").value.trim(), prose: document.getElementById("secProse").value }
+  });
+  state.bundle = r.bundle; renderActiveView();
 });
-
-document.getElementById("btnArchiveSec").addEventListener("click", async () => {
+document.getElementById("btnBackfillSwain").addEventListener("click", () => {
+  const sec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
+  if (!sec) return;
+  sendCoachMessage(`Read my scene '${sec.title}' (section_id: ${sec.id}) and propose a swain_backfill with Goal, Conflict, Disaster (or Sequel fields) without touching my prose. Prose:\n${(sec.prose || "").slice(0, 1500)}`, "chatFeed");
+});
+async function archiveActiveSec() {
   if (!state.activeSectionId) return;
   await apiMut("DELETE", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`);
-  addChat("bot", "Moved section safely to the Cutting Room Floor (Undo anytime).");
-  await openWork(state.activeWorkId, "write");
+  state.activeSectionId = null; await openWork(state.activeWorkId);
+}
+document.getElementById("btnArchiveSec").addEventListener("click", archiveActiveSec);
+document.getElementById("btnCutSwain").addEventListener("click", archiveActiveSec);
+document.getElementById("btnFocus").addEventListener("click", () => {
+  state.focusMode = !state.focusMode;
+  document.getElementById("viewStudio").classList.toggle("rail-closed", state.focusMode);
+  document.querySelector(".outline-col").classList.toggle("hidden", state.focusMode);
+  document.getElementById("btnFocus").textContent = state.focusMode ? "Exit Focus" : "Focus";
 });
 
 document.getElementById("btnSaveMilestone").addEventListener("click", async () => {
-  const name = prompt("Name this draft milestone (e.g. First Draft, Alternate Ending):", "First Draft");
+  const name = prompt("Name this draft milestone:", `Draft ${state.bundle.lifecycle.draft_number} Checkpoint`);
   if (!name) return;
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/milestones`, { name });
-  state.bundle = r.bundle;
-  renderBundle();
+  state.bundle = r.bundle; renderActiveView();
+});
+document.getElementById("btnFreezeFinal").addEventListener("click", async () => {
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/milestones`, { name: "Final Manuscript for Publishing" });
+  state.bundle = r.bundle; renderActiveView();
 });
 
-document.getElementById("btnAddScrap").addEventListener("click", async () => {
-  const title = prompt("Idea or note for Cutting Room Floor:");
-  if (!title) return;
-  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/scrapbook`, { kind: "idea", title });
-  state.bundle = r.bundle;
-  renderBundle();
+document.getElementById("btnUndo").addEventListener("click", async () => {
+  const r = await apiMut("POST", "/api/vault/undo", {});
+  if (r.ok && state.activeWorkId) await openWork(state.activeWorkId);
+});
+document.getElementById("btnRedo").addEventListener("click", async () => {
+  const r = await apiMut("POST", "/api/vault/redo", {});
+  if (r.ok && state.activeWorkId) await openWork(state.activeWorkId);
 });
 
-document.getElementById("btnAddEntry").addEventListener("click", () => {
-  showModal(`<h3>Add World / Research Entry</h3>
-    <div class="field" style="margin-bottom:8px;"><label>Truth Mode</label><select id="weMode"><option value="real_fact">Real Fact / Source</option><option value="fictional_canon">Fictional Canon</option></select></div>
-    <div class="field" style="margin-bottom:8px;"><label>Type</label><select id="weType"><option value="fact">Fact</option><option value="source">Source</option><option value="event">Historical Event</option><option value="claim">Claim</option><option value="character">Character</option><option value="location">Location</option><option value="world_rule">World Rule</option></select></div>
-    <div class="field" style="margin-bottom:8px;"><label>Name</label><input id="weName" /></div>
-    <div class="field" style="margin-bottom:8px;"><label>Timeline Date (optional)</label><input id="weDate" placeholder="e.g. 1929-06-22" /></div>
-    <div class="field" style="margin-bottom:10px;"><label>Summary</label><textarea id="weSum" rows="2"></textarea></div>
-    <div style="display:flex;gap:8px;"><button id="weSave" class="primary" type="button">Add Entry</button><button type="button" onclick="closeModal()">Cancel</button></div>`);
-  document.getElementById("weSave").addEventListener("click", async () => {
-    await apiMut("POST", `/api/vault/worlds/${encodeURIComponent(state.bundle.work.world_id)}/entries`, { truth_mode: document.getElementById("weMode").value, entry_type: document.getElementById("weType").value, name: document.getElementById("weName").value, timeline_date: document.getElementById("weDate").value, summary: document.getElementById("weSum").value });
-    closeModal();
-    await openWork(state.activeWorkId, "world");
-  });
-});
-
-// Cover Studio & Publish Studio
+/* Stage 6 Cover & Press */
 document.getElementById("btnSyncCover").addEventListener("click", async () => {
-  const statusEl = document.getElementById("coverStatus");
-  statusEl.textContent = "Syncing from book and rendering 300 DPI files...";
-  try {
-    const res = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/cover/sync`, { palette: document.getElementById("coverPalette").value, lane: document.getElementById("laneSelect").value });
-    const img = document.getElementById("coverProofImg");
-    const t160 = document.getElementById("coverThumb160");
-    img.src = res.preview_url + "?t=" + Date.now();
-    t160.src = img.src;
-    img.classList.remove("hidden"); t160.classList.remove("hidden");
-    document.getElementById("coverDownloads").innerHTML = (res.files || []).map(f => `<a href="${esc(f.url)}" target="_blank">${esc(f.name)}</a>`).join("");
-    statusEl.textContent = `Rendered 300 DPI package for '${res.brief.title}' (${res.brief.page_count} pp).`;
-    await openWork(state.activeWorkId, "cover");
-  } catch (err) { statusEl.textContent = `Error: ${err.message}`; }
+  document.getElementById("coverStatus").textContent = "Rendering 300 DPI cover files from your book...";
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/cover/sync`, { palette: document.getElementById("coverPalette").value });
+  document.getElementById("coverStatus").textContent = `Rendered ${(r.files || []).length} print-ready files for "${r.brief.title}" (${r.brief.page_count} pp).`;
+  document.getElementById("coverDownloads").innerHTML = (r.files || []).map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">↓ ${esc(f.name)}</a>`).join("");
+  await openWork(state.activeWorkId);
 });
-
 document.getElementById("coverProofImg").addEventListener("click", e => {
-  showModal(`<img src="${esc(e.target.src)}" style="width:100%;border-radius:8px;" alt="Zoomed cover" /><div style="margin-top:10px;text-align:right;"><button type="button" onclick="closeModal()">Close</button></div>`);
+  if (!e.target.src) return;
+  showModal(`<img src="${esc(e.target.src)}" style="width:100%;border-radius:8px;" alt="Full Cover Proof" />`);
 });
-
 document.getElementById("btnCloudArt").addEventListener("click", async () => {
-  const pid = state.bundle.work.cover_project_id;
-  if (!pid) { alert("Sync & Render a cover from this book first."); return; }
-  const res = await apiMut("POST", "/api/tool", { tool: "cover.generate_artwork", scope: `cover:${pid}`, lane: document.getElementById("laneSelect").value, arguments: { project_id: pid, prompt: `Cover art for ${state.bundle.work.title}`, provider: "google" } });
-  renderStatusHeader(res.status);
-  addChat("bot", `Queued cloud cover art for your approval (${res.gateway.ticket_id}).`);
-});
-
-document.getElementById("btnSavePubMeta").addEventListener("click", async () => {
-  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}`, { patch: { trim_size: document.getElementById("pTrim").value, paper_stock: document.getElementById("pPaper").value, isbn: document.getElementById("pIsbn").value, series_name: document.getElementById("pSeries").value, blurb: document.getElementById("pBlurb").value } });
-  state.bundle = r.bundle;
-  document.getElementById("publishLog").textContent = "Saved specs and synced bound cover geometry.";
-  renderBundle();
-});
-
-document.getElementById("btnStageRelease").addEventListener("click", async () => {
-  document.getElementById("publishLog").textContent = "Compiling interior and staging release...";
-  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/publish/stage`, { lane: document.getElementById("laneSelect").value });
-  document.getElementById("publishLog").textContent = `Staged release ${r.release_id} cleanly (ready for final approval).`;
-});
-
-document.getElementById("btnRequestPublish").addEventListener("click", async () => {
-  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/publish/request`, { lane: document.getElementById("laneSelect").value });
+  const w = state.bundle.work;
+  const pid = w.cover_project_id || (await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/cover/sync`, {})).cover_project_id;
+  const r = await apiMut("POST", "/api/tool", { tool: "cover.generate_art_google", arguments: { project_id: pid, prompt: `Atmospheric cover art for ${w.title}` }, scope: `cover:${pid}`, lane: "qwen-aule-local" });
   renderStatusHeader(r.status);
-  document.getElementById("publishLog").textContent = `Final release queued in Approvals (${r.gateway.ticket_id}).`;
+  alert("Queued for your approval in the Approvals inbox.");
+});
+document.getElementById("btnSavePubMeta").addEventListener("click", async () => {
+  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}`, {
+    patch: { trim_size: document.getElementById("pTrim").value, paper_stock: document.getElementById("pPaper").value, isbn: document.getElementById("pIsbn").value.trim(), series_name: document.getElementById("pSeries").value.trim(), blurb: document.getElementById("pBlurb").value }
+  });
+  state.bundle = r.bundle; document.getElementById("publishLog").textContent = "Saved book specs and re-synced cover spine."; renderActiveView();
+});
+document.getElementById("btnStageRelease").addEventListener("click", async () => {
+  document.getElementById("publishLog").textContent = "Compiling interior and staging release package...";
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/publish/stage`, {});
+  document.getElementById("publishLog").textContent = `Staged release ${r.release_id}.`;
+});
+document.getElementById("btnRequestPublish").addEventListener("click", async () => {
+  document.getElementById("publishLog").textContent = "Submitting final release for approval...";
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/publish/request`, {});
+  renderStatusHeader(r.status);
+  document.getElementById("publishLog").textContent = `Approval ticket ${r.gateway.ticket_id} queued. Open Approvals in the top bar to approve or reject.`;
 });
 
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape") closeModal();
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f" && state.activeWorkId) {
-    e.preventDefault();
-    document.getElementById("viewStudio").classList.toggle("rail-closed");
-  }
+document.getElementById("approvalBadge").addEventListener("click", async () => {
+  const data = await apiGet("/api/approvals?status_filter=pending");
+  const list = data.tickets || [];
+  showModal(`<h3>Pending Approvals (${list.length})</h3>` + (list.map(t => `<div class="card" style="padding:12px;"><div><strong>${esc(t.tool_name)}</strong> <span class="small muted">${esc(t.ticket_id)}</span></div><div style="display:flex;gap:8px;margin-top:8px;"><button class="primary" data-app="${esc(t.ticket_id)}" data-dec="approved">Approve</button><button class="danger-soft" data-app="${esc(t.ticket_id)}" data-dec="denied">Reject</button></div></div>`).join("") || `<p class="muted">No pending approvals.</p>`));
+  document.querySelectorAll("[data-app]").forEach(btn => btn.addEventListener("click", async () => {
+    const r = await apiMut("POST", `/api/approvals/${encodeURIComponent(btn.dataset.app)}`, { decision: btn.dataset.dec });
+    renderStatusHeader(r.status); closeModal();
+  }));
 });
 
-addChat("bot", "SovereignWorks is ready. Tell me what you'd like to work on — or tap the mic to talk.");
+document.getElementById("btnOpenApps").addEventListener("click", () => document.getElementById("appsModalBg").classList.remove("hidden"));
+document.getElementById("mTabCanvas").addEventListener("click", () => {
+  document.getElementById("studioCanvas").classList.remove("m-hide");
+  document.getElementById("assistantRail").classList.add("m-hide");
+  document.getElementById("mTabCanvas").classList.add("primary"); document.getElementById("mTabRail").classList.remove("primary");
+});
+document.getElementById("mTabRail").addEventListener("click", () => {
+  document.getElementById("studioCanvas").classList.add("m-hide");
+  document.getElementById("assistantRail").classList.remove("m-hide");
+  document.getElementById("mTabRail").classList.add("primary"); document.getElementById("mTabCanvas").classList.remove("primary");
+});
+
 loadHome();
 </script>
 </body>

@@ -92,9 +92,72 @@ def decode_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
     if row is None:
         return None
     out = dict(row)
-    for k in ("authors_json", "co_authors_json", "sources_json"):
+    for k in ("authors_json", "co_authors_json", "sources_json", "mice_json"):
         if k in out:
             out[k[:-5]] = json.loads(out.pop(k) or "[]")
+    for k in ("emotional_arc_json", "swain_json"):
+        if k in out:
+            out[k[:-5]] = json.loads(out.pop(k) or "{}")
+    return out
+
+
+def _anachronism_warnings(
+    section: dict[str, Any], fact_years: list[tuple[str, int | None]]
+) -> list[dict[str, str]]:
+    sy = extract_year(section.get("timeline_date", ""))
+    if not sy:
+        return []
+    blob = f"{section.get('title', '')} {section.get('prose', '')}".lower()
+    return [
+        {
+            "severity": "warning",
+            "code": "anachronism",
+            "message": f"'{section['title']}' ({sy}) mentions '{fname}' ({fy}).",
+        }
+        for fname, fy in fact_years
+        if fy and fy > sy and fname.lower() in blob
+    ]
+
+
+def _parse_day_num(val: Any) -> int | None:
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, int):
+        return val if val > 0 else None
+    if isinstance(val, str) and val.strip().isdigit():
+        num = int(val.strip())
+        return num if num > 0 else None
+    return None
+
+
+def _section_warnings(
+    sections: list[dict[str, Any]], fact_years: list[tuple[str, int | None]]
+) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    prev_day: tuple[int, str] | None = None
+    for s in sections:
+        out.extend(_anachronism_warnings(s, fact_years))
+        raw_sw = s.get("swain")
+        sw: dict[str, Any] = raw_sw if isinstance(raw_sw, dict) else {}
+        if s.get("beat_type") == "scene" and sw and not (sw.get("disaster") or "").strip():
+            out.append(
+                {
+                    "severity": "warning",
+                    "code": "incomplete_scene_card",
+                    "message": f"Scene '{s['title']}' is missing its Swain Disaster field.",
+                }
+            )
+        day_num = _parse_day_num(sw.get("day_number"))
+        if day_num is not None:
+            if prev_day and day_num < prev_day[0]:
+                out.append(
+                    {
+                        "severity": "warning",
+                        "code": "timeline_regression",
+                        "message": f"'{s['title']}' (Day {day_num}) comes after '{prev_day[1]}' (Day {prev_day[0]}).",
+                    }
+                )
+            prev_day = (day_num, str(s["title"]))
     return out
 
 
@@ -124,19 +187,7 @@ def compute_diagnostics(
                     "message": f"Claim '{e['name']}' has no source link yet.",
                 }
             )
-    for s in sections:
-        sy = extract_year(s.get("timeline_date", ""))
-        blob = f"{s.get('title', '')} {s.get('prose', '')}".lower()
-        for fname, fy in fact_years:
-            if sy and fy and fy > sy and fname.lower() in blob:
-                diags.append(
-                    {
-                        "severity": "warning",
-                        "code": "anachronism",
-                        "message": f"'{s['title']}' ({sy}) mentions '{fname}' ({fy}).",
-                    }
-                )
-    return diags
+    return diags + _section_warnings(sections, fact_years)
 
 
 def seed_vault_if_empty(conn: sqlite3.Connection) -> None:

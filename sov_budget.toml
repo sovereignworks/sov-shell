@@ -18,4 +18,6 @@ capabilities = [
   { id = "appbridge-auth", note = "Server-enforced AppBridge iframe session binding, per-call schema validation, and unmount revocation" },
   { id = "unified-vault", note = "Canonical Unified Vault object store (Authors, Worlds, Works, Draft Milestones, Cutting Room Floor, Undo)" },
   { id = "appleworks-studio-routes", note = "Live Work->Cover->Press binding and Voice/CLI intent endpoints" },
+  { id = "writer-lifecycle-gates", note = "Gated 6-stage writer lifecycle (Codex 1-4 -> Editorial 5 -> Publishing 6), drill-down Swain/Plot-Casting outlines, and multi-draft cycle" },
+  { id = "story-coach-pro", note = "Pantser-to-Plotter Story Coach context enrichment + optional fail-closed high-end coach lane via scoped sov-agent" },
 ]

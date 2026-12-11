@@ -38,10 +38,13 @@ from sov_shell.acp_bridge import (
     run_subscription_acp_turn,
 )
 from sov_shell.bridge import AppBridgeRegistry
+from sov_shell.coach import run_coach_pro_turn
 from sov_shell.plugins import load_pack_metadata
 from sov_shell.vault import UnifiedVault
 
-ALLOWED_LANES = frozenset({"qwen-aule-local", "claude-opus-5-5", "codex-5-4", "agy"})
+ALLOWED_LANES = frozenset(
+    {"qwen-aule-local", "story-coach-pro", "claude-opus-5-5", "codex-5-4", "agy"}
+)
 _MAX_CACHED_SESSIONS = 64
 
 
@@ -205,6 +208,11 @@ class MegaAppHost:
         self._session_locks: dict[str, threading.RLock] = {}
         self.qwen_base_url = (qwen_base_url or os.environ.get("SOV_QWEN_BASE_URL") or "").strip()
         self.qwen_model = os.environ.get("SOV_QWEN_MODEL") or qwen_model
+        self.coach_cfg = (
+            (os.environ.get("SOV_COACH_AGENT_URL") or "").strip(),
+            (os.environ.get("SOV_COACH_AGENT_TOKEN_FILE") or "").strip(),
+            (os.environ.get("SOV_COACH_AGENT_MODEL") or "blueprint_architect").strip(),
+        )
 
     def close(self) -> None:
         with self._lock:
@@ -232,8 +240,15 @@ class MegaAppHost:
             return self.pub_store.verify_applied(changeset_id, scope)
         return False
 
+    def _coach_pro_enabled(self) -> bool:
+        return bool(self.coach_cfg[0] and self.coach_cfg[1] and Path(self.coach_cfg[1]).is_file())
+
     def _check_lane_enabled(self, lane: str) -> None:
         if lane == "qwen-aule-local":
+            return
+        if lane == "story-coach-pro":
+            if not self._coach_pro_enabled():
+                raise PermissionError("High-end Story Coach lane is not configured on this server")
             return
         if lane not in self._allowed_lanes:
             raise ValueError(f"Unsupported lane: {lane!r}")
@@ -440,6 +455,16 @@ class MegaAppHost:
         self._check_lane_enabled(lane)
         sid = self.session_for(scope, lane=lane, update_lane=False)
         with self._session_lock(sid):
+            if lane == "story-coach-pro":
+                return run_coach_pro_turn(
+                    state=self.state,
+                    session_id=sid,
+                    lane=lane,
+                    message=message,
+                    agent_url=self.coach_cfg[0],
+                    token_file=self.coach_cfg[1],
+                    model_hint=self.coach_cfg[2],
+                )
             if lane != "qwen-aule-local":
                 return run_subscription_acp_turn(
                     pack=self.pack,
@@ -554,6 +579,10 @@ class MegaAppHost:
                 "widget_rules": self.widget_rules,
                 "quick_actions": self.quick_actions,
                 "enabled_subscriptions": list(self.router.enabled_subscriptions),
+                "coach_pro": {
+                    "configured": self._coach_pro_enabled(),
+                    "model": self.coach_cfg[2] if self._coach_pro_enabled() else "",
+                },
                 "qwen_configured": bool(self.qwen_base_url),
                 "qwen_status": {
                     "configured": bool(self.qwen_base_url),
