@@ -112,6 +112,8 @@ def test_unified_vault_book_cover_binding_milestones_and_undo(
         assert undone.status_code == 200 and undone.json()["ok"] is True
         after_undo = client.get(f"/api/vault/works/{wid}").json()["bundle"]
         assert len(after_undo["sections"]) == 1
+        # Atomic undo ALSO removed the cut_scene scrapbook entry (zero duplicate!)
+        assert not any(it["kind"] == "cut_scene" for it in after_undo["scrapbook"])
 
         # 6. Strict Book->Cover binding (zero re-typing!) + live propagation on Book update!
         cov = client.post(
@@ -142,5 +144,13 @@ def test_unified_vault_book_cover_binding_milestones_and_undo(
         assert pub_req.status_code == 200
         assert pub_req.json()["gateway"]["status"] == "REQUIRES_CONFIRMATION"
         assert len(pub_req.json()["status"]["pending_approvals"]) == 1
+
+        # 8. Unwinding the entire Undo stack across milestones + sections + Created work succeeds cleanly (zero FK IntegrityError!)
+        for _ in range(30):
+            u = client.post("/api/vault/undo", json={}, headers=headers)
+            assert u.status_code == 200
+            if not u.json()["ok"]:
+                break
+        assert not any(w["id"] == wid for w in client.get("/api/vault/home").json()["works"])
     finally:
         app.state.host.close()

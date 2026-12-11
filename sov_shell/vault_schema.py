@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS worlds (
     genre TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS world_entries (
-    id TEXT PRIMARY KEY, world_id TEXT NOT NULL REFERENCES worlds(id),
+    id TEXT PRIMARY KEY, world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
     truth_mode TEXT NOT NULL, entry_type TEXT NOT NULL, name TEXT NOT NULL,
     summary TEXT NOT NULL DEFAULT '', timeline_date TEXT NOT NULL DEFAULT '',
     sources_json TEXT NOT NULL DEFAULT '[]', archived INTEGER NOT NULL DEFAULT 0,
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS world_entries (
 CREATE TABLE IF NOT EXISTS works (
     id TEXT PRIMARY KEY, doc_type TEXT NOT NULL, phase TEXT NOT NULL DEFAULT 'concept',
     title TEXT NOT NULL, subtitle TEXT NOT NULL DEFAULT '', authors_json TEXT NOT NULL DEFAULT '[]',
-    world_id TEXT REFERENCES worlds(id), premise TEXT NOT NULL DEFAULT '',
+    world_id TEXT REFERENCES worlds(id) ON DELETE SET NULL, premise TEXT NOT NULL DEFAULT '',
     universal_truth TEXT NOT NULL DEFAULT '', logline TEXT NOT NULL DEFAULT '',
     target_words INTEGER NOT NULL DEFAULT 80000, trim_size TEXT NOT NULL DEFAULT '6x9',
     paper_stock TEXT NOT NULL DEFAULT 'cream', isbn TEXT NOT NULL DEFAULT '',
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS works (
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sections (
-    id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES works(id),
+    id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
     position INTEGER NOT NULL, title TEXT NOT NULL, beat_goal TEXT NOT NULL DEFAULT '',
     pov TEXT NOT NULL DEFAULT '', location TEXT NOT NULL DEFAULT '',
     timeline_date TEXT NOT NULL DEFAULT '', prose TEXT NOT NULL DEFAULT '',
@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS sections (
     archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS draft_milestones (
-    id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES works(id),
+    id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
     name TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL,
     snapshot_json TEXT NOT NULL, word_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
 );
@@ -64,8 +64,7 @@ CREATE TABLE IF NOT EXISTS scrapbook_items (
 );
 CREATE TABLE IF NOT EXISTS vault_undo (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, summary TEXT NOT NULL,
-    table_name TEXT NOT NULL, row_id TEXT NOT NULL, before_json TEXT, after_json TEXT,
-    undone INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+    ops_json TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
 );
 """
 

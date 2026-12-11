@@ -43,6 +43,14 @@ class UnifiedVault:
         with self._lock:
             self._conn.close()
 
+    def _record_undo_ops(self, scope: str, summary: str, ops: list[dict[str, Any]]) -> int:
+        self._conn.execute("DELETE FROM vault_undo WHERE undone = 1")
+        cur = self._conn.execute(
+            "INSERT INTO vault_undo (scope, summary, ops_json, created_at) VALUES (?, ?, ?, ?)",
+            (scope, summary, json.dumps(ops), now_iso()),
+        )
+        return int(cur.lastrowid or 0)
+
     def _record_undo(
         self,
         scope: str,
@@ -52,20 +60,9 @@ class UnifiedVault:
         before: dict | None,
         after: dict | None,
     ) -> int:
-        self._conn.execute("DELETE FROM vault_undo WHERE undone = 1")
-        cur = self._conn.execute(
-            "INSERT INTO vault_undo (scope, summary, table_name, row_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                scope,
-                summary,
-                table,
-                row_id,
-                json.dumps(before) if before else None,
-                json.dumps(after) if after else None,
-                now_iso(),
-            ),
+        return self._record_undo_ops(
+            scope, summary, [{"table": table, "row_id": row_id, "before": before, "after": after}]
         )
-        return int(cur.lastrowid or 0)
 
     def _raw_row(self, table: str, row_id: str) -> dict[str, Any] | None:
         row = self._conn.execute(f"SELECT * FROM {table} WHERE id = ?", (row_id,)).fetchone()
@@ -369,13 +366,23 @@ class UnifiedVault:
                     ts,
                 ),
             )
-            self._record_undo(
+            self._record_undo_ops(
                 f"work:{before['work_id']}",
                 f"Moved '{before['title']}' to Cutting Room Floor",
-                "sections",
-                section_id,
-                before,
-                self._raw_row("sections", section_id),
+                [
+                    {
+                        "table": "sections",
+                        "row_id": section_id,
+                        "before": before,
+                        "after": self._raw_row("sections", section_id),
+                    },
+                    {
+                        "table": "scrapbook_items",
+                        "row_id": scrap_id,
+                        "before": None,
+                        "after": self._raw_row("scrapbook_items", scrap_id),
+                    },
+                ],
             )
             self._conn.commit()
             return {"archived_section_id": section_id, "scrapbook_id": scrap_id}
@@ -448,13 +455,23 @@ class UnifiedVault:
                     ts,
                 ),
             )
-            self._record_undo(
+            self._record_undo_ops(
                 f"world:{before['world_id']}",
                 f"Archived '{before['name']}' to Cutting Room Floor",
-                "world_entries",
-                entry_id,
-                before,
-                self._raw_row("world_entries", entry_id),
+                [
+                    {
+                        "table": "world_entries",
+                        "row_id": entry_id,
+                        "before": before,
+                        "after": self._raw_row("world_entries", entry_id),
+                    },
+                    {
+                        "table": "scrapbook_items",
+                        "row_id": scrap_id,
+                        "before": None,
+                        "after": self._raw_row("scrapbook_items", scrap_id),
+                    },
+                ],
             )
             self._conn.commit()
             return {"archived_entry_id": entry_id, "scrapbook_id": scrap_id}
@@ -518,6 +535,24 @@ class UnifiedVault:
                 "UPDATE works SET active_draft_name=?, updated_at=? WHERE id=?",
                 (name.strip(), ts, work_id),
             )
+            self._record_undo_ops(
+                f"work:{work_id}",
+                f"Saved milestone '{name.strip()}'",
+                [
+                    {
+                        "table": "draft_milestones",
+                        "row_id": mid,
+                        "before": None,
+                        "after": self._raw_row("draft_milestones", mid),
+                    },
+                    {
+                        "table": "works",
+                        "row_id": work_id,
+                        "before": work,
+                        "after": self._raw_row("works", work_id),
+                    },
+                ],
+            )
             self._conn.commit()
             return {
                 "id": mid,
@@ -570,11 +605,8 @@ class UnifiedVault:
             ).fetchone()
             if not row:
                 return {"ok": False, "message": "Nothing to undo."}
-            self._apply_raw(
-                row["table_name"],
-                row["row_id"],
-                json.loads(row["before_json"]) if row["before_json"] else None,
-            )
+            for op in reversed(json.loads(row["ops_json"])):
+                self._apply_raw(op["table"], op["row_id"], op["before"])
             self._conn.execute("UPDATE vault_undo SET undone=1 WHERE seq=?", (row["seq"],))
             self._conn.commit()
             return {"ok": True, "action": "undo", "summary": row["summary"], "scope": row["scope"]}
@@ -586,11 +618,8 @@ class UnifiedVault:
             ).fetchone()
             if not row:
                 return {"ok": False, "message": "Nothing to redo."}
-            self._apply_raw(
-                row["table_name"],
-                row["row_id"],
-                json.loads(row["after_json"]) if row["after_json"] else None,
-            )
+            for op in json.loads(row["ops_json"]):
+                self._apply_raw(op["table"], op["row_id"], op["after"])
             self._conn.execute("UPDATE vault_undo SET undone=0 WHERE seq=?", (row["seq"],))
             self._conn.commit()
             return {"ok": True, "action": "redo", "summary": row["summary"], "scope": row["scope"]}
