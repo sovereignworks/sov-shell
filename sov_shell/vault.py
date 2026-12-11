@@ -74,8 +74,9 @@ class UnifiedVault:
             return
         cols = list(state.keys())
         ph = ", ".join("?" for _ in cols)
+        upd = ", ".join(f"{c}=excluded.{c}" for c in cols if c != "id")
         self._conn.execute(
-            f"INSERT OR REPLACE INTO {table} ({', '.join(cols)}) VALUES ({ph})",
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({ph}) ON CONFLICT(id) DO UPDATE SET {upd}",
             [state[c] for c in cols],
         )
 

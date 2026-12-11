@@ -135,6 +135,14 @@ def test_unified_vault_book_cover_binding_milestones_and_undo(
         assert patched.json()["cover_sync"]["brief"]["subtitle"] == "A Lake Erie Nocturne"
         assert patched.json()["cover_sync"]["brief"]["paper_type"] == "white"
 
+        # Undoing a work metadata update MUST NOT cascade-delete child sections or milestones!
+        u_work = client.post("/api/vault/undo", json={}, headers=headers)
+        assert u_work.status_code == 200 and u_work.json()["ok"] is True
+        after_work_undo = client.get(f"/api/vault/works/{wid}").json()["bundle"]
+        assert after_work_undo["work"]["subtitle"] == ""
+        assert len(after_work_undo["sections"]) == 1
+        assert len(after_work_undo["milestones"]) >= 2
+
         # 7. Publish stage + Approval-gated release request straight from Vault Work!
         pub_req = client.post(
             f"/api/vault/works/{wid}/publish/request",
