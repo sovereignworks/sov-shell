@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -6,624 +6,813 @@
 <title>SovereignWorks</title>
 <style>
   :root {
-    --bg: #070c18; --panel: #0f172a; --card: #1e293b; --border: #334155;
-    --text: #f8fafc; --muted: #94a3b8; --accent: #eab308; --ok: #22c55e; --warn: #f97316; --blue: #2563eb;
+    --bg: #faf9f6; --surface: #ffffff; --surface-2: #f3f1ec; --border: #e5e2dc;
+    --text: #1c1917; --muted: #6b655e; --accent: #1d4ed8; --accent-soft: #eff6ff;
+    --ok: #15803d; --ok-soft: #f0fdf4; --warn: #b45309; --warn-soft: #fffbeb;
+    --crimson: #b91c1c; --radius: 12px; --shadow: 0 1px 3px rgba(28,25,23,.06);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
-  header {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
-  }
-  .brand { font-weight: 800; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
-  .pill.warn { background: #c2410c; }
-  .pill.ok { background: #15803d; }
-  .pill.muted { background: #334155; color: #cbd5e1; }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  select, input, button {
-    background: var(--card); color: var(--text); border: 1px solid var(--border);
-    border-radius: 7px; padding: 7px 10px; font-size: 13px;
-  }
-  button { font-weight: 700; cursor: pointer; min-height: 36px; }
-  button.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); }
-  button.approve { background: #16a34a; color: #fff; border-color: #16a34a; }
-  button.reject { background: #dc2626; color: #fff; border-color: #dc2626; }
-  .shell { display: grid; grid-template-columns: 1.35fr 1fr; min-height: calc(100vh - 58px); }
-  main, aside { padding: 14px; overflow-y: auto; min-width: 0; }
-  aside { background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; min-width: 0; }
-  .card h3 { margin: 0 0 8px; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
-  .pipe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 8px; }
-  .widget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-  iframe.mcp-widget { width: 100%; height: 196px; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; }
-  .packs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
-  .pack-tile { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; }
-  .pack-tile .pname { font-weight: 700; color: #f8fafc; margin-bottom: 3px; }
-  .pack-tile .pmeta { color: var(--muted); font-size: 11px; margin-bottom: 5px; }
-  .contract-chip { display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #1e3a8a; color: #bfdbfe; margin: 2px 4px 0 0; font-family: ui-monospace, monospace; }
-  .contract-chip.in { background: #3b0764; color: #e9d5ff; }
-  .ticket { border: 1px solid #ea580c; background: #26140c; border-radius: 8px; padding: 10px; margin-bottom: 8px; overflow-wrap: anywhere; }
-  .ticket-actions { display: flex; gap: 8px; margin-top: 8px; }
-  .ticket-actions button { flex: 1; }
-  .chat-log { min-height: 110px; max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
-  .msg { padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
-  .msg.user { background: var(--blue); align-self: flex-end; }
-  .msg.bot { background: #0f172a; border: 1px solid var(--border); }
-  .audit-row { font-size: 11.5px; padding: 6px 0; border-bottom: 1px solid #263348; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; }
-  .audit-tool { min-width: 0; overflow-wrap: anywhere; }
-  .audit-badge { font-size: 10.5px; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
-  .out-flex { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
-  .cover-thumb { width: 112px; border-radius: 5px; border: 1px solid var(--border); display: none; }
-  .dl-link { display: inline-block; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--accent); color: var(--accent); text-decoration: none; font-size: 12px; font-weight: 700; margin: 4px 6px 0 0; }
-  .mobile-tabs { display: none; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 500; transition: background .12s, border-color .12s; }
+  button:hover { background: var(--surface-2); }
+  button.primary { background: var(--text); color: #fff; border-color: var(--text); }
+  button.primary:hover { background: #332e2b; }
+  button.soft { background: var(--accent-soft); color: var(--accent); border-color: #bfdbfe; }
+  button.danger-soft { color: var(--crimson); border-color: #fecaca; background: #fef2f2; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input, select, textarea { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; width: 100%; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-offset: 1px; border-color: var(--accent); }
+  .hidden { display: none !important; }
+
+  /* Top bar */
+  .topbar { position: sticky; top: 0; z-index: 40; height: 56px; padding: 0 18px; background: rgba(250,249,246,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .top-left, .top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-btn { border: none; background: transparent; padding: 4px 6px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; display: flex; align-items: center; gap: 7px; }
+  .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text); display: inline-block; }
+  .work-select { width: auto; max-width: 220px; padding: 5px 10px; font-size: 13px; border-radius: 999px; background: var(--surface); }
+  .seg { display: inline-flex; background: var(--surface-2); padding: 3px; border-radius: 10px; gap: 2px; border: 1px solid var(--border); }
+  .seg button { border: none; background: transparent; padding: 5px 12px; border-radius: 7px; font-size: 13px; color: var(--muted); }
+  .seg button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+  .pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); white-space: nowrap; }
+  .pill.warn { background: var(--warn-soft); border-color: #fde68a; color: var(--warn); font-weight: 600; }
+  .pill.ok { background: var(--ok-soft); border-color: #bbf7d0; color: var(--ok); }
+
+  /* Home View */
+  .home-wrap { max-width: 980px; margin: 0 auto; padding: 40px 20px 64px; }
+  .hero { text-align: center; margin-bottom: 34px; }
+  .hero h1 { font-family: Georgia, "Times New Roman", serif; font-size: 32px; font-weight: 500; margin: 0 0 8px; letter-spacing: -.02em; }
+  .hero p { color: var(--muted); margin: 0 0 20px; font-size: 15px; }
+  .cmd-bar { max-width: 680px; margin: 0 auto; display: flex; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px; box-shadow: 0 4px 20px rgba(28,25,23,.06); }
+  .cmd-bar input { border: none; box-shadow: none; font-size: 15px; padding: 8px 10px; }
+  .cmd-bar input:focus { outline: none; }
+  .mic-btn { width: 40px; flex: 0 0 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; font-size: 16px; }
+  .mic-btn.listening { background: #fef2f2; border-color: #fca5a5; color: var(--crimson); }
+  .section-head { display: flex; align-items: center; justify-content: space-between; margin: 28px 0 12px; }
+  .section-head h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 0; }
+  .works-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .work-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); cursor: pointer; transition: transform .12s, border-color .12s; display: flex; flex-direction: column; gap: 8px; }
+  .work-card:hover { transform: translateY(-1px); border-color: #c7c2b8; }
+  .work-card h3 { font-family: Georgia, serif; font-size: 18px; margin: 0; font-weight: 600; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
+  .home-footer { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--muted); }
+
+  /* Studio Split Layout */
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 350px; min-height: calc(100vh - 56px); }
+  .workspace.rail-closed { grid-template-columns: minmax(0, 1fr); }
+  .workspace.rail-closed .rail { display: none; }
+  .canvas { padding: 20px 26px 48px; min-width: 0; max-width: 1180px; width: 100%; margin: 0 auto; }
+  .rail { border-left: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; height: calc(100vh - 56px); position: sticky; top: 56px; }
+  .rail-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rail-head select { width: auto; font-size: 12.5px; padding: 5px 8px; }
+  .chat-feed { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { padding: 10px 12px; border-radius: 12px; font-size: 13.5px; max-width: 94%; white-space: pre-wrap; }
+  .msg.user { align-self: flex-end; background: var(--text); color: #fff; }
+  .msg.bot { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--border); }
+  .rail-input { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 6px; align-items: center; }
+
+  /* Write Studio */
+  .phase-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .phase-pill { border-radius: 999px; padding: 5px 12px; font-size: 12.5px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+  .phase-pill.active { background: var(--text); color: #fff; border-color: var(--text); }
+  .write-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .outline-col { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .list-item { padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; border: 1px solid transparent; display: flex; justify-content: space-between; gap: 6px; }
+  .list-item:hover { background: var(--surface-2); }
+  .list-item.active { background: var(--accent-soft); border-color: #bfdbfe; color: var(--accent); font-weight: 600; }
+  .paper { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 28px; box-shadow: var(--shadow); }
+  .prose-area { min-height: 360px; font-family: Georgia, "Times New Roman", serif; font-size: 16.5px; line-height: 1.75; border: none; padding: 8px 0; resize: vertical; background: transparent; }
+  .prose-area:focus { outline: none; }
+  .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .bound-banner { background: var(--accent-soft); border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+  .cover-img { max-width: 260px; width: 100%; border-radius: 8px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
+  .thumb-160 { width: 160px; border-radius: 4px; border: 1px solid var(--border); display: block; }
+  .diag { padding: 8px 10px; border-radius: 8px; font-size: 13px; margin-bottom: 6px; border: 1px solid var(--border); background: var(--surface-2); }
+  .diag.warning { background: var(--warn-soft); border-color: #fde68a; color: #92400e; }
+
+  /* Modals & Lightbox */
+  .modal-bg { position: fixed; inset: 0; z-index: 80; background: rgba(28,25,23,.48); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .modal { background: var(--surface); border-radius: 14px; border: 1px solid var(--border); max-width: 520px; width: 100%; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.22); max-height: 85vh; overflow-y: auto; }
+  .modal h3 { margin: 0 0 12px; font-size: 17px; }
+  .plugin-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  .mobile-nav { display: none; }
+
   @media (max-width: 960px) {
-    .shell { grid-template-columns: 1fr; }
-    aside { border-left: 0; }
-    .mobile-tabs { display: flex; gap: 6px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
-    .mobile-tabs button { flex: 1; }
-    .pane-hidden { display: none !important; }
+    .workspace { grid-template-columns: 1fr; }
+    .write-grid, .two-col { grid-template-columns: 1fr; }
+    .rail { position: static; height: auto; min-height: 60vh; border-left: none; }
+    .mobile-nav { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+    .mobile-nav button { flex: 1; }
+    .m-hide { display: none !important; }
+    .topbar { padding: 0 10px; }
+    .seg button { padding: 5px 8px; font-size: 12px; }
+    .canvas { padding: 14px; }
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <span>SovereignWorks</span>
-    <span id="packBadge" class="pill">Loading apps...</span>
-    <span id="approvalBadge" class="pill ok">0 Pending</span>
-    <span id="qwenBadge" class="pill muted">Assistant: Checking...</span>
+
+<header class="topbar">
+  <div class="top-left">
+    <button id="btnHome" class="brand-btn" type="button"><span class="brand-dot"></span><span>SovereignWorks</span></button>
+    <select id="workSelect" class="work-select" aria-label="Active Work"></select>
   </div>
-  <div class="controls">
-    <select id="laneSelect" aria-label="Assistant">
-      <option value="qwen-aule-local">Local Assistant (Qwen4 on Aule)</option>
-      <option value="claude-opus-5-5">Claude Opus</option>
-      <option value="codex-5-4">Codex</option>
-      <option value="agy">AGY</option>
-    </select>
+  <div id="studioSeg" class="seg hidden" role="tablist" aria-label="Studio">
+    <button data-studio="write" class="active" type="button">Write</button>
+    <button data-studio="world" type="button">World</button>
+    <button data-studio="cover" type="button">Cover</button>
+    <button data-studio="publish" type="button">Publish</button>
+  </div>
+  <div class="top-right">
+    <button id="btnUndo" type="button" title="Undo last change">↶ Undo</button>
+    <button id="btnRedo" type="button" title="Redo">↷</button>
+    <button id="approvalBadge" class="pill ok" type="button">0 Pending</button>
+    <button id="btnToggleRail" type="button">Assistant</button>
   </div>
 </header>
 
-<div class="mobile-tabs">
-  <button id="tabWorkspace" type="button">Apps</button>
-  <button id="tabInbox" type="button">Assistant &amp; Approvals</button>
+<div id="mobileNav" class="mobile-nav hidden">
+  <button id="mTabCanvas" class="primary" type="button">Studio</button>
+  <button id="mTabRail" type="button">Assistant</button>
 </div>
 
-<div class="shell">
-  <main id="pane-workspace">
-    <div class="card">
-      <h3>Quick Actions</h3>
-      <div id="pipeGrid" class="pipe-grid">
-        <button id="btnRunPipeline" class="primary" type="button">Run Sample Workflow</button>
-        <button id="btnRequestRelease" type="button">Request Release (Approval)</button>
-        <button id="btnGoogleArt" type="button">Generate Cover Art (Approval)</button>
+<!-- HOME VIEW -->
+<section id="viewHome" class="home-wrap">
+  <div class="hero">
+    <h1>What would you like to work on today?</h1>
+    <p>Talk or type to start a novel, article, cover, or open any work — everything stays linked with full Undo.</p>
+    <div class="cmd-bar">
+      <button id="homeMic" class="mic-btn" type="button" title="Push to talk">🎙</button>
+      <input id="homeInput" placeholder="Try: &quot;Work on The Lantern at Saltmarsh&quot; or &quot;Create a short story called 1920s Buffalo&quot;" />
+      <button id="homeGo" class="primary" type="button">Go</button>
+    </div>
+    <div id="homeReply" style="margin-top:10px;font-size:13px;color:var(--muted);min-height:18px;"></div>
+  </div>
+
+  <div class="section-head">
+    <h2>Your Works</h2>
+    <button id="btnNewWork" class="primary" type="button">+ New Work</button>
+  </div>
+  <div id="worksGrid" class="works-grid"></div>
+
+  <div class="home-footer">
+    <div>
+      <strong id="authorLabel">Author Profile</strong>
+      <button id="btnEditAuthor" type="button" style="margin-left:8px;padding:4px 9px;font-size:12px;">Edit Byline</button>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span id="packBadge" class="pill">Loading apps...</span>
+      <span id="qwenBadge" class="pill">Assistant: Checking...</span>
+      <button id="btnOpenApps" type="button" style="padding:4px 10px;font-size:12px;">Installed Apps</button>
+    </div>
+  </div>
+</section>
+
+<!-- STUDIO VIEW -->
+<div id="viewStudio" class="workspace hidden">
+  <main id="studioCanvas" class="canvas">
+    <!-- WRITE STUDIO -->
+    <div id="studio-write">
+      <div id="phaseBar" class="phase-bar"></div>
+      <div class="write-grid">
+        <aside class="outline-col">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong id="outlineHeading" style="font-size:12.5px;">Chapters &amp; Scenes</strong>
+              <button id="btnAddSection" type="button" style="padding:3px 8px;font-size:12px;">+ Add</button>
+            </div>
+            <div id="sectionsList"></div>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:12.5px;">Draft Milestones</strong>
+              <button id="btnSaveMilestone" type="button" style="padding:3px 8px;font-size:12px;">+ Save</button>
+            </div>
+            <div id="milestonesList" style="font-size:12.5px;color:var(--muted);"></div>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:12.5px;">Cutting Room Floor</strong>
+              <button id="btnAddScrap" type="button" style="padding:3px 8px;font-size:12px;">+ Idea</button>
+            </div>
+            <div id="scrapList" style="font-size:12.5px;color:var(--muted);"></div>
+          </div>
+        </aside>
+
+        <div>
+          <!-- Concept Card -->
+          <div id="paneConcept" class="paper hidden">
+            <h2 style="font-family:Georgia,serif;margin:0 0 14px;">Concept &amp; Plot Casting</h2>
+            <div class="field-grid">
+              <div class="field"><label>Title</label><input id="cTitle" /></div>
+              <div class="field"><label>Subtitle</label><input id="cSubtitle" /></div>
+              <div class="field"><label>Target Words</label><input id="cTargetWords" type="number" /></div>
+            </div>
+            <div class="field" style="margin-bottom:10px;"><label>Universal Truth</label><textarea id="cTruth" rows="2"></textarea></div>
+            <div class="field" style="margin-bottom:10px;"><label>Logline</label><textarea id="cLogline" rows="2"></textarea></div>
+            <div class="field" style="margin-bottom:12px;"><label>Premise</label><textarea id="cPremise" rows="3"></textarea></div>
+            <button id="btnSaveConcept" class="primary" type="button">Save Concept</button>
+          </div>
+
+          <!-- Draft Editor -->
+          <div id="paneDraft" class="paper">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <input id="secTitle" style="font-family:Georgia,serif;font-size:20px;font-weight:600;border:none;padding:4px 0;flex:1;min-width:180px;" />
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span id="secWords" class="pill">0 words</span>
+                <button id="btnFocus" type="button">Focus</button>
+                <button id="btnSaveSec" class="primary" type="button">Save</button>
+                <button id="btnArchiveSec" class="danger-soft" type="button" title="Move to Cutting Room Floor">Cut</button>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field"><label>Beat Goal</label><input id="secBeat" /></div>
+              <div class="field"><label>POV</label><input id="secPov" /></div>
+              <div class="field"><label>Location</label><input id="secLoc" /></div>
+              <div class="field"><label>Timeline Date</label><input id="secDate" placeholder="e.g. 1924-10-12" /></div>
+            </div>
+            <textarea id="secProse" class="prose-area" placeholder="Start writing here, or ask your assistant on the right to brainstorm or draft a beat..."></textarea>
+          </div>
+
+          <!-- Revise / Polish Panel -->
+          <div id="paneChecks" class="card hidden" style="margin-top:14px;">
+            <h3 style="margin:0 0 10px;font-size:15px;">Continuity, Citations &amp; Instant Style Sheet</h3>
+            <div id="diagList"></div>
+            <div id="styleList" style="margin-top:10px;"></div>
+          </div>
+        </div>
       </div>
-      <div id="pipelineLog" style="font-size:12px;color:var(--muted);margin-top:8px;">Ready. Run a workflow or ask your assistant across your installed apps.</div>
     </div>
 
-    <div class="card">
-      <h3>App Previews</h3>
-      <div id="widgetGrid" class="widget-grid">
-        <iframe id="w-codex" data-uri="ui://codex-sage/story-card" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/codex-sage/story-card" title="Infinite Codex"></iframe>
-        <iframe id="w-cover" data-uri="ui://cover-studio/preview" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/cover-studio/preview" title="Cover Studio"></iframe>
-        <iframe id="w-publish" data-uri="ui://publish-desk/release-card" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/publish-desk/release-card" title="Publishing"></iframe>
+    <!-- WORLD STUDIO -->
+    <div id="studio-world" class="hidden">
+      <div class="bound-banner">
+        <span><strong id="worldName">World Notebook</strong> — shared across every work in this world.</span>
+        <button id="btnAddEntry" class="primary" type="button">+ Add Entry</button>
+      </div>
+      <div class="two-col">
+        <div class="card"><h3 style="margin:0 0 10px;font-size:15px;">Real Facts &amp; Sources</h3><div id="factsList"></div></div>
+        <div class="card"><h3 style="margin:0 0 10px;font-size:15px;">Fictional Canon</h3><div id="canonList"></div></div>
       </div>
     </div>
 
-    <div class="card">
-      <h3>Installed Apps</h3>
-      <div id="packsGrid" class="packs-grid"></div>
+    <!-- COVER STUDIO (Strictly Bound to Active Book!) -->
+    <div id="studio-cover" class="hidden">
+      <div id="coverBoundBanner" class="bound-banner"></div>
+      <div class="two-col">
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:15px;">Design &amp; Print Specs (Inherited from Book)</h3>
+          <div class="field" style="margin-bottom:10px;">
+            <label>Palette</label>
+            <select id="coverPalette">
+              <option value="emerald_fog">Emerald Fog</option>
+              <option value="midnight_ink">Midnight Ink</option>
+              <option value="crimson_parchment">Crimson Parchment</option>
+              <option value="warm_slate">Warm Slate</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <button id="btnSyncCover" class="primary" type="button">Sync from Book &amp; Render 300 DPI</button>
+            <button id="btnCloudArt" type="button">Generate Cloud Art (Approval)</button>
+          </div>
+          <div id="coverDownloads" style="display:flex;flex-direction:column;gap:6px;font-size:13px;"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:15px;">Live Proof &amp; 160px Store Readability</h3>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">
+            <img id="coverProofImg" class="cover-img hidden" alt="Cover Proof (click to zoom)" />
+            <div>
+              <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">160px Store Thumbnail</div>
+              <img id="coverThumb160" class="thumb-160 hidden" alt="160px thumbnail preview" />
+            </div>
+          </div>
+          <div id="coverStatus" style="margin-top:10px;font-size:13px;color:var(--muted);">Click "Sync from Book &amp; Render 300 DPI" to generate your cover directly from this book's metadata and live spine width.</div>
+        </div>
+      </div>
     </div>
 
-    <div class="card">
-      <h3>Outputs &amp; Downloads</h3>
-      <div class="out-flex">
-        <img id="coverPreview" class="cover-thumb" alt="Live 300 DPI Cover Preview" />
-        <div id="downloadsBox" style="font-size:12.5px;color:var(--muted);">No outputs generated yet.</div>
+    <!-- PUBLISH STUDIO -->
+    <div id="studio-publish" class="hidden">
+      <div class="bound-banner">
+        <span><strong>Publish</strong> — compiles interior, metadata, and 300 DPI cover straight from this book.</span>
+      </div>
+      <div class="card">
+        <div class="field-grid">
+          <div class="field"><label>Trim Size</label><select id="pTrim"><option value="6x9">6×9 in</option><option value="5.5x8.5">5.5×8.5 in</option><option value="5x8">5×8 in</option></select></div>
+          <div class="field"><label>Paper Stock</label><select id="pPaper"><option value="cream">Cream</option><option value="white">White</option></select></div>
+          <div class="field"><label>ISBN</label><input id="pIsbn" /></div>
+          <div class="field"><label>Series</label><input id="pSeries" /></div>
+        </div>
+        <div class="field" style="margin-bottom:12px;"><label>Back-Cover Blurb</label><textarea id="pBlurb" rows="3"></textarea></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button id="btnSavePubMeta" type="button">Save Book Specs (Auto-Syncs Cover)</button>
+          <button id="btnStageRelease" class="soft" type="button">Stage Release Package</button>
+          <button id="btnRequestPublish" class="primary" type="button">Request Final Release (Approval)</button>
+        </div>
+        <div id="publishLog" style="margin-top:12px;font-size:13px;color:var(--muted);"></div>
       </div>
     </div>
   </main>
 
-  <aside id="pane-inbox">
-    <div class="card" style="margin-bottom:0;">
-      <h3>Approvals</h3>
-      <div id="approvalsList" style="font-size:12.5px;color:var(--muted);">No pending approvals.</div>
+  <!-- PERSISTENT ASSISTANT RAIL -->
+  <aside id="assistantRail" class="rail">
+    <div class="rail-head">
+      <strong style="font-size:13.5px;">Assistant</strong>
+      <select id="laneSelect" aria-label="Assistant Model">
+        <option value="qwen-aule-local">Local Qwen4 (Aule)</option>
+        <option value="claude-opus-5-5">Claude Opus</option>
+        <option value="codex-5-4">Codex</option>
+        <option value="agy">AGY</option>
+      </select>
     </div>
-
-    <div class="card" style="margin-bottom:0;">
-      <h3>Assistant</h3>
-      <div id="chatLog" class="chat-log"></div>
-      <div style="display:flex;gap:6px;">
-        <input id="chatInput" style="flex:1;min-width:0;" placeholder="Ask across your installed apps..." />
-        <button id="sendBtn" class="primary" type="button">Send</button>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:0;">
-      <h3>Activity Log</h3>
-      <div id="auditList"></div>
+    <div id="chatFeed" class="chat-feed"></div>
+    <div class="rail-input">
+      <button id="railMic" class="mic-btn" type="button" title="Push to talk">🎙</button>
+      <input id="railInput" placeholder="Ask or say a command..." />
+      <button id="railSend" class="primary" type="button">Send</button>
     </div>
   </aside>
 </div>
 
+<!-- MODALS -->
+<div id="modalBg" class="modal-bg hidden" role="dialog" aria-modal="true">
+  <div id="modalBody" class="modal"></div>
+</div>
+
+<!-- Hidden sandboxed plugin container for installed MCP Apps widgets (opaque-origin sandbox) -->
+<div id="appsModalBg" class="modal-bg hidden" role="dialog" aria-modal="true">
+  <div class="modal" style="max-width:760px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <h3 style="margin:0;">Installed Apps</h3>
+      <button id="btnCloseApps" type="button">Close</button>
+    </div>
+    <div id="installedAppsList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;"></div>
+    <iframe id="pluginFrame" class="plugin-frame hidden" sandbox="allow-scripts" title="Installed App View"></iframe>
+  </div>
+</div>
+
 <script>
 const CSRF_TOKEN = "__SOV_SHELL_TOKEN__";
-const state = { storyId: 1, coverPid: null, releaseId: "rel_saltmarsh_shell", stageCs: null, brief: null, chapters: null, coverPkg: null };
-const widgetReady = new Map();
-const pendingWidgetPayloads = new Map();
-const mountedExtraUris = new Set();
-const renderedActions = new Set();
-const frameBridgeTokens = new Map();
-const TAB_INSTANCE_ID = (crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : String(Date.now()));
-let dynamicWidgetRules = {};
+const state = { home: null, bundle: null, activeWorkId: null, activeSectionId: null, studio: "write", phase: "draft", cover: null, focusMode: false };
 
-const _URI_SEG_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-
-// Built-in widget allowlists; drop-in plugin widget allowlists load declaratively from pack-hashed sov-app.toml!
-const BUILTIN_WIDGET_RULES = {
-  "ui://codex-sage/story-card": { tools: new Set(["codex.undo"]), scopeFn: () => `book:${state.storyId}` },
-  "ui://cover-studio/preview": { tools: new Set(["cover.undo"]), scopeFn: () => (state.coverPid ? `cover:${state.coverPid}` : null) },
-  "ui://publish-desk/release-card": { tools: new Set(["publish.undo"]), scopeFn: () => `release:${state.releaseId}` },
-};
-
-function esc(v) {
-  return String(v ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[ch]));
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[m])); }
+async function apiGet(url) {
+  const r = await fetch(url, { credentials: "same-origin" });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+}
+async function apiMut(method, url, body) {
+  const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Sov-Shell-Token": CSRF_TOKEN }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
 }
 
-function showPane(name) {
-  document.getElementById("pane-workspace").classList.toggle("pane-hidden", name !== "workspace");
-  document.getElementById("pane-inbox").classList.toggle("pane-hidden", name !== "inbox");
-}
-document.getElementById("tabWorkspace").addEventListener("click", () => showPane("workspace"));
-document.getElementById("tabInbox").addEventListener("click", () => showPane("inbox"));
-
-function addMsg(cls, text) {
-  const log = document.getElementById("chatLog");
+function addChat(role, text) {
+  const f = document.getElementById("chatFeed");
   const d = document.createElement("div");
-  d.className = "msg " + cls;
+  d.className = "msg " + role;
   d.textContent = text;
-  log.appendChild(d);
-  log.scrollTop = log.scrollHeight;
+  f.appendChild(d);
+  f.scrollTop = f.scrollHeight;
 }
 
-async function apiPost(url, payload) {
-  const r = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Sov-Shell-Token": CSRF_TOKEN },
-    body: JSON.stringify(payload),
+function showModal(html) {
+  document.getElementById("modalBody").innerHTML = html;
+  document.getElementById("modalBg").classList.remove("hidden");
+}
+function closeModal() { document.getElementById("modalBg").classList.add("hidden"); }
+document.getElementById("modalBg").addEventListener("click", e => { if (e.target.id === "modalBg") closeModal(); });
+document.getElementById("btnCloseApps").addEventListener("click", () => document.getElementById("appsModalBg").classList.add("hidden"));
+document.getElementById("appsModalBg").addEventListener("click", e => { if (e.target.id === "appsModalBg") e.target.classList.add("hidden"); });
+
+function bindVoice(btnId, inputId, onSubmit) {
+  const btn = document.getElementById(btnId);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  btn.addEventListener("click", () => {
+    if (!SR) { alert("Voice input uses your browser's Speech Recognition API (supported in Chrome/Safari/Edge). You can type commands anytime."); return; }
+    const rec = new SR();
+    rec.lang = "en-US";
+    btn.classList.add("listening");
+    rec.onresult = ev => {
+      const txt = ev.results[0][0].transcript;
+      document.getElementById(inputId).value = txt;
+      btn.classList.remove("listening");
+      onSubmit();
+    };
+    rec.onerror = () => btn.classList.remove("listening");
+    rec.onend = () => btn.classList.remove("listening");
+    rec.start();
   });
-  const data = await r.json().catch(() => ({ detail: `HTTP ${r.status}` }));
-  if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
-  return data;
 }
 
-function findFrameByWindow(win) {
-  for (const frame of document.querySelectorAll("iframe.mcp-widget")) {
-    if (frame.contentWindow === win) return frame;
-  }
-  return null;
-}
-
-function findFrameByUri(uri) {
-  for (const frame of document.querySelectorAll("iframe.mcp-widget")) {
-    if (frame.dataset.uri === uri) return frame;
-  }
-  return null;
-}
-
-function notifyWidget(frameId, structuredContent) {
-  const frame = document.getElementById(frameId);
-  if (!frame || !frame.contentWindow) return;
-  const uri = frame.dataset.uri || frameId;
-  if (!widgetReady.get(uri)) {
-    pendingWidgetPayloads.set(uri, structuredContent);
-    return;
-  }
-  frame.contentWindow.postMessage(
-    { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent } },
-    "*"
-  );
-}
-
-function notifyWidgetByUri(uri, structuredContent) {
-  const frame = findFrameByUri(uri);
-  if (!frame || !frame.contentWindow) return;
-  if (!widgetReady.get(uri)) {
-    pendingWidgetPayloads.set(uri, structuredContent);
-    return;
-  }
-  frame.contentWindow.postMessage(
-    { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent } },
-    "*"
-  );
-}
-
-function mountExtraWidgets(uiResources) {
-  const builtin = new Set(Object.keys(BUILTIN_WIDGET_RULES));
-  const grid = document.getElementById("widgetGrid");
-  for (const res of uiResources || []) {
-    const uri = String(res.uri || "");
-    if (!uri.startsWith("ui://") || builtin.has(uri) || mountedExtraUris.has(uri)) continue;
-    const parts = uri.slice(5).split("/");
-    if (parts.length !== 2 || !_URI_SEG_RE.test(parts[0]) || !_URI_SEG_RE.test(parts[1])) continue;
-    mountedExtraUris.add(uri);
-    const frame = document.createElement("iframe");
-    frame.id = `w-plugin-${parts[0]}-${parts[1]}`;
-    frame.dataset.uri = uri;
-    frame.className = "mcp-widget";
-    frame.setAttribute("sandbox", "allow-scripts");
-    frame.src = `/api/ui/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
-    frame.title = String(res.name || uri);
-    grid.appendChild(frame);
-  }
-}
-
-function mountQuickActions(actions) {
-  const grid = document.getElementById("pipeGrid");
-  for (const act of actions || []) {
-    const key = `${act.target_uri}::${act.tool}::${act.label}`;
-    if (renderedActions.has(key)) continue;
-    renderedActions.add(key);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "plugin-action";
-    btn.dataset.tool = String(act.tool || "");
-    btn.textContent = String(act.label || act.tool);
-    btn.addEventListener("click", async () => {
-      const logEl = document.getElementById("pipelineLog");
-      try {
-        const res = await apiPost("/api/tool", {
-          tool: act.tool,
-          scope: act.scope || "",
-          lane: document.getElementById("laneSelect").value,
-          arguments: act.args || {},
-        });
-        if (act.target_uri) notifyWidgetByUri(act.target_uri, res.gateway);
-        renderStatus(res.status);
-        logEl.textContent = `Plugin action "${act.label}" completed (${res.gateway.status || "OK"}).`;
-      } catch (err) {
-        logEl.textContent = `Plugin action error: ${err.message}`;
-      }
-    });
-    grid.appendChild(btn);
-  }
-}
-
-function resolveWidgetRule(uri) {
-  if (BUILTIN_WIDGET_RULES[uri]) return BUILTIN_WIDGET_RULES[uri];
-  const dyn = dynamicWidgetRules[uri];
-  if (!dyn) return null;
-  return {
-    tools: new Set(dyn.allowed_tools || []),
-    scopeFn: () => dyn.default_scope || "",
-  };
-}
-
-function frameInstanceId(frame) {
-  return `${TAB_INSTANCE_ID}:${frame.id}`;
-}
-
-function revokeFrameSession(fid, tokenOverride) {
-  const token = tokenOverride || frameBridgeTokens.get(fid);
-  frameBridgeTokens.delete(fid);
-  if (!token) return;
-  fetch("/api/bridge/revoke", {
-    method: "POST",
-    keepalive: true,
-    headers: { "Content-Type": "application/json", "X-Sov-Shell-Token": CSRF_TOKEN },
-    body: JSON.stringify({ bridge_token: token, frame_id: fid }),
-  }).catch(() => {});
-}
-
-// Revoke bound AppBridge sessions on unmount or non-bfcache page unload (per-tab isolated)
-window.addEventListener("pagehide", (ev) => {
-  if (ev.persisted) return;
-  for (const fid of Array.from(frameBridgeTokens.keys())) revokeFrameSession(fid);
-});
-new MutationObserver((muts) => {
-  for (const m of muts) {
-    for (const node of m.removedNodes) {
-      if (!node || node.nodeType !== 1) continue;
-      const frames = node.tagName === "IFRAME" ? [node] : Array.from(node.querySelectorAll("iframe"));
-      for (const f of frames) {
-        if (f.id) revokeFrameSession(frameInstanceId(f));
-      }
-    }
-  }
-}).observe(document.getElementById("widgetGrid"), { childList: true, subtree: true });
-
-// Defense-in-depth AppBridge: per-tab server-bound session + manifest/scope/schema enforcement!
-window.addEventListener("message", async (ev) => {
-  const frame = findFrameByWindow(ev.source);
-  if (!frame || !ev.data || ev.data.jsonrpc !== "2.0") return;
-  const uri = frame.dataset.uri || frame.id;
-  const fid = frameInstanceId(frame);
-  const msg = ev.data;
-  if (msg.method === "ui/initialize") {
-    try {
-      const rule = resolveWidgetRule(uri);
-      const boundScope = rule ? rule.scopeFn({}) : null;
-      let packSha = "";
-      if (boundScope !== null) {
-        const sess = await apiPost("/api/bridge/session", { widget_uri: uri, frame_id: fid, bound_scope: boundScope });
-        if (!frame.isConnected) {
-          revokeFrameSession(fid, sess.bridge_token);
-          return;
-        }
-        frameBridgeTokens.set(fid, sess.bridge_token);
-        packSha = sess.pack_sha256;
-      }
-      ev.source.postMessage(
-        {
-          jsonrpc: "2.0",
-          id: msg.id,
-          result: {
-            protocolVersion: "2025-11-21",
-            hostInfo: { name: "sov-shell", version: "0.4.0" },
-            hostCapabilities: { tools: {} },
-            hostContext: { app: "sov-shell", packSha256: packSha },
-          },
-        },
-        "*"
-      );
-    } catch (err) {
-      ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32001, message: String(err.message || err) } }, "*");
-    }
-    return;
-  }
-  if (msg.method === "ui/notifications/initialized") {
-    widgetReady.set(uri, true);
-    if (pendingWidgetPayloads.has(uri)) {
-      const queued = pendingWidgetPayloads.get(uri);
-      pendingWidgetPayloads.delete(uri);
-      notifyWidgetByUri(uri, queued);
-    }
-    return;
-  }
-  if (msg.method === "tools/call" && msg.params && msg.params.name) {
-    const rule = resolveWidgetRule(uri);
-    const tname = String(msg.params.name);
-    const targs = msg.params.arguments || {};
-    const scope = rule ? rule.scopeFn(targs) : null;
-    const bridgeToken = frameBridgeTokens.get(fid) || "";
-    if (!bridgeToken || !rule || !rule.tools.has(tname) || scope === null) {
-      ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Disallowed widget tool" } }, "*");
-      return;
-    }
-    try {
-      const resp = await apiPost("/api/bridge/call", {
-        bridge_token: bridgeToken,
-        frame_id: fid,
-        widget_uri: uri,
-        tool: tname,
-        arguments: targs,
-        scope,
-      });
-      ev.source.postMessage(
-        { jsonrpc: "2.0", id: msg.id, result: { structuredContent: resp.gateway, isError: !resp.gateway.ok } },
-        "*"
-      );
-      addMsg("bot", `Widget [${frame.id}] executed ${tname} (${resp.gateway.status || "OK"}).`);
-      renderStatus(resp.status);
-    } catch (err) {
-      ev.source.postMessage({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: String(err.message || err) } }, "*");
-    }
-  }
-});
-
-function renderPacks(st) {
-  const grid = document.getElementById("packsGrid");
-  grid.replaceChildren();
-  for (const p of st.packs || []) {
-    const tile = document.createElement("div");
-    tile.className = "pack-tile";
-    const cIn = (p.consumes || []).map(c => `<span class="contract-chip in">in: ${esc(c)}</span>`).join("");
-    const cOut = (p.produces || []).map(c => `<span class="contract-chip">out: ${esc(c)}</span>`).join("");
-    tile.innerHTML = `<div class="pname">${esc(p.name)} <span style="color:var(--muted);font-weight:400;">(${esc(p.expert_id)})</span></div>
-      <div class="pmeta">v${esc(p.version)} · ${esc(p.tools_count)} tools · sha ${esc(p.pack_sha256)}</div>
-      <div>${cIn}${cOut || '<span style="color:var(--muted);">no schemas</span>'}</div>`;
-    grid.appendChild(tile);
-  }
-}
-
-function renderStatus(st) {
+function renderStatusHeader(st) {
   if (!st) return;
-  state.storyId = st.default_story_id || state.storyId;
-  const packCount = (st.packs || []).length || 3;
-  document.getElementById("packBadge").textContent = `${packCount} Installed Apps · ${(st.tools || []).length} actions`;
+  const packs = st.packs || [];
+  document.getElementById("packBadge").textContent = `${packs.length} Installed Apps`;
+  const qs = st.qwen_status || {};
+  const qb = document.getElementById("qwenBadge");
+  qb.textContent = qs.configured ? `Assistant: ${qs.model || "Local"}` : "Assistant: Ready";
+  qb.className = "pill " + (qs.configured ? "ok" : "");
   const pend = st.pending_approvals || [];
   const ab = document.getElementById("approvalBadge");
   ab.textContent = `${pend.length} Pending`;
   ab.className = "pill " + (pend.length ? "warn" : "ok");
-
-  const qb = document.getElementById("qwenBadge");
-  const qs = st.qwen_status || {};
-  if (qs.configured) {
-    qb.textContent = `Assistant: ${qs.model || "Local"}`;
-    qb.className = "pill ok";
-  } else {
-    qb.textContent = "Assistant: Offline";
-    qb.className = "pill muted";
-  }
-
-  dynamicWidgetRules = st.widget_rules || {};
-  mountExtraWidgets(st.ui_resources);
-  mountQuickActions(st.quick_actions);
-  renderPacks(st);
-
-  const aList = document.getElementById("approvalsList");
-  aList.replaceChildren();
-  if (!pend.length) {
-    const sp = document.createElement("span");
-    sp.style.color = "var(--muted)";
-    sp.textContent = "No pending approvals.";
-    aList.appendChild(sp);
-  } else {
-    for (const t of pend) {
-      const box = document.createElement("div");
-      box.className = "ticket";
-      box.innerHTML = `<div><strong>${esc(t.tool_name)}</strong> <span style="color:var(--muted);">(${esc(t.ticket_id)})</span></div>
-        <div style="font-size:12px;margin-top:4px;color:#fed7aa;">${esc(t.summary || t.args_json)}</div>`;
-      const row = document.createElement("div");
-      row.className = "ticket-actions";
-      for (const [dec, label, cls] of [["approved", "Approve & Run", "approve"], ["rejected", "Reject", "reject"]]) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = cls;
-        b.textContent = label;
-        b.addEventListener("click", () => decideTicket(String(t.ticket_id), dec));
-        row.appendChild(b);
-      }
-      box.appendChild(row);
-      aList.appendChild(box);
-    }
-  }
-
-  document.getElementById("auditList").innerHTML = (st.audit_tail || []).slice(0, 10).map(a => `
-    <div class="audit-row">
-      <span class="audit-tool"><strong>${esc(a.tool_name)}</strong> <span style="color:var(--muted);">[${esc(a.scope || "global")}]</span></span>
-      <span class="audit-badge" style="color:${String(a.decision).startsWith("ALLOWED") ? "#4ade80" : "#fb923c"};">${esc(a.decision)}</span>
-    </div>
-  `).join("");
+  const list = document.getElementById("installedAppsList");
+  list.innerHTML = packs.map(p => `<div class="card" style="margin:0;padding:12px;"><strong>${esc(p.name)}</strong><div style="font-size:12px;color:var(--muted);margin-top:4px;">${(p.tools||[]).length} actions available</div></div>`).join("");
 }
 
-async function decideTicket(ticketId, decision) {
-  try {
-    const res = await apiPost(`/api/approvals/${encodeURIComponent(ticketId)}`, { decision, note: "Decided in SovereignWorks" });
-    renderStatus(res.status);
-    const ex = res.decision && res.decision.execution;
-    if (decision === "approved" && ex && ex.ok && ex.result && ex.result.bundle_path) {
-      const fname = ex.result.bundle_path.split("/").pop();
-      const rid = ex.result.release_id || state.releaseId;
-      const box = document.getElementById("downloadsBox");
-      const a = document.createElement("a");
-      a.className = "dl-link";
-      a.href = `/api/release-files/${encodeURIComponent(rid)}/${encodeURIComponent(fname)}`;
-      a.target = "_blank";
-      a.textContent = "Download Verified KDP Bundle ZIP";
-      box.appendChild(a);
-      addMsg("bot", `Approved ${ticketId} -> Assembled KDP Release Bundle (${ex.result.bundle_sha256.slice(0, 16)}).`);
-    } else {
-      addMsg("bot", `Ticket ${ticketId} marked ${decision}.`);
-    }
-  } catch (err) {
-    addMsg("bot", `Approval error: ${err.message}`);
+async function loadHome() {
+  const data = await apiGet("/api/vault/home");
+  state.home = data;
+  renderStatusHeader(data.status);
+  const a = data.author || {};
+  const byline = [a.pen_name, ...(a.co_authors || [])].filter(Boolean).join(" & ");
+  document.getElementById("authorLabel").textContent = `Default Byline: ${byline || "Author"}`;
+
+  const sel = document.getElementById("workSelect");
+  sel.innerHTML = `<option value="">Home</option>` + (data.works || []).map(w => `<option value="${esc(w.id)}" ${w.id === state.activeWorkId ? "selected" : ""}>${esc(w.title)}</option>`).join("");
+
+  const grid = document.getElementById("worksGrid");
+  grid.innerHTML = (data.works || []).map(w => `
+    <article class="work-card" data-work-id="${esc(w.id)}">
+      <div class="meta-row"><span class="pill">${esc(w.doc_type.replace("_", " "))}</span><span class="pill">${esc(w.phase)}</span></div>
+      <h3>${esc(w.title)}</h3>
+      <div style="font-size:13px;color:var(--muted);">${esc((w.authors || []).join(" & "))}</div>
+      <div class="meta-row"><span>${w.word_count} words</span><span>·</span><span>~${w.estimated_pages} pp</span><span>·</span><span>${w.milestone_count} drafts</span></div>
+    </article>`).join("");
+  grid.querySelectorAll(".work-card").forEach(el => el.addEventListener("click", () => openWork(el.dataset.workId, "write")));
+}
+
+function showHome() {
+  state.activeWorkId = null;
+  document.getElementById("workSelect").value = "";
+  document.getElementById("studioSeg").classList.add("hidden");
+  document.getElementById("mobileNav").classList.add("hidden");
+  document.getElementById("viewStudio").classList.add("hidden");
+  document.getElementById("viewHome").classList.remove("hidden");
+  loadHome();
+}
+
+async function openWork(workId, studio = "write") {
+  const data = await apiGet(`/api/vault/works/${encodeURIComponent(workId)}`);
+  state.bundle = data.bundle;
+  state.activeWorkId = workId;
+  state.phase = data.bundle.work.phase || "draft";
+  if (!state.activeSectionId || !data.bundle.sections.some(s => s.id === state.activeSectionId)) {
+    state.activeSectionId = data.bundle.sections[0] ? data.bundle.sections[0].id : null;
+  }
+  document.getElementById("viewHome").classList.add("hidden");
+  document.getElementById("viewStudio").classList.remove("hidden");
+  document.getElementById("studioSeg").classList.remove("hidden");
+  document.getElementById("mobileNav").classList.remove("hidden");
+  document.getElementById("workSelect").value = workId;
+  switchStudio(studio);
+  renderBundle();
+}
+
+function switchStudio(name) {
+  state.studio = name;
+  document.querySelectorAll("#studioSeg button").forEach(b => b.classList.toggle("active", b.dataset.studio === name));
+  for (const s of ["write", "world", "cover", "publish"]) {
+    document.getElementById("studio-" + s).classList.toggle("hidden", s !== name);
   }
 }
 
-document.getElementById("btnRunPipeline").addEventListener("click", async () => {
+function runLocalStyleCheck(text) {
+  const issues = [];
+  const filters = (text.match(/\b(just|really|very|quite|basically|actually)\b/gi) || []).length;
+  if (filters) issues.push(`Filter words (${filters}): consider tightening "just / really / very".`);
+  const passive = (text.match(/\b(was|were|been|being)\s+\w+ed\b/gi) || []).length;
+  if (passive) issues.push(`Possible passive voice (${passive} match${passive===1?"":"es"}).`);
+  const repeats = (text.match(/\b(\w+)\s+\1\b/gi) || []);
+  if (repeats.length) issues.push(`Repeated adjacent words: ${repeats.slice(0, 3).join(", ")}.`);
+  return issues;
+}
+
+function renderBundle() {
+  const b = state.bundle;
+  if (!b) return;
+  const w = b.work;
+  const isArticle = w.doc_type === "article" || w.doc_type === "essay";
+  document.getElementById("btnUndo").disabled = !b.undo_available;
+  document.getElementById("btnRedo").disabled = !b.redo_available;
+
+  // Phase bar (authentic author lingo!)
+  const phases = isArticle
+    ? [["concept","Pitch & Research"],["bible","Thesis & Outline"],["draft","First Draft"],["revise","Fact-Check"],["polish","Copyedit"],["publish","Publish"]]
+    : [["concept","Concept & Research"],["bible","Story Bible & Beats"],["draft","First Draft"],["revise","Dev Edit"],["polish","Line & Copyedit"],["publish","Publish"]];
+  const pb = document.getElementById("phaseBar");
+  pb.innerHTML = phases.map(([k, lbl]) => `<button type="button" class="phase-pill ${state.phase===k?"active":""}" data-phase="${k}">${lbl}</button>`).join("");
+  pb.querySelectorAll("button").forEach(btn => btn.addEventListener("click", async () => {
+    state.phase = btn.dataset.phase;
+    if (state.phase === "bible") { switchStudio("world"); return; }
+    if (state.phase === "publish") { switchStudio("publish"); return; }
+    await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { phase: state.phase } });
+    renderBundle();
+  }));
+
+  document.getElementById("paneConcept").classList.toggle("hidden", state.phase !== "concept");
+  document.getElementById("paneDraft").classList.toggle("hidden", state.phase === "concept");
+  document.getElementById("paneChecks").classList.toggle("hidden", !(state.phase === "revise" || state.phase === "polish"));
+
+  // Concept fields
+  document.getElementById("cTitle").value = w.title || "";
+  document.getElementById("cSubtitle").value = w.subtitle || "";
+  document.getElementById("cTargetWords").value = w.target_words || 80000;
+  document.getElementById("cTruth").value = w.universal_truth || "";
+  document.getElementById("cLogline").value = w.logline || "";
+  document.getElementById("cPremise").value = w.premise || "";
+
+  // Sections outline
+  document.getElementById("outlineHeading").textContent = isArticle ? "Sections" : "Chapters & Scenes";
+  const sl = document.getElementById("sectionsList");
+  sl.innerHTML = (b.sections || []).map(s => `<div class="list-item ${s.id===state.activeSectionId?"active":""}" data-sid="${esc(s.id)}"><span>${esc(s.title)}</span><span style="color:var(--muted);font-size:11.5px;">${s.word_count}w</span></div>`).join("") || `<div style="font-size:12px;color:var(--muted);">No sections yet.</div>`;
+  sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", () => { state.activeSectionId = el.dataset.sid; renderBundle(); }));
+
+  const activeSec = (b.sections || []).find(s => s.id === state.activeSectionId);
+  if (activeSec) {
+    document.getElementById("secTitle").value = activeSec.title || "";
+    document.getElementById("secBeat").value = activeSec.beat_goal || "";
+    document.getElementById("secPov").value = activeSec.pov || "";
+    document.getElementById("secLoc").value = activeSec.location || "";
+    document.getElementById("secDate").value = activeSec.timeline_date || "";
+    document.getElementById("secProse").value = activeSec.prose || "";
+    document.getElementById("secWords").textContent = `${activeSec.word_count} words`;
+  }
+
+  // Milestones
+  const ml = document.getElementById("milestonesList");
+  ml.innerHTML = (b.milestones || []).map(m => `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;gap:6px;"><span>${esc(m.name)} (${m.word_count}w)</span><button type="button" data-restore-ms="${esc(m.id)}" style="padding:2px 7px;font-size:11px;">Restore</button></div>`).join("") || "No saved drafts yet.";
+  ml.querySelectorAll("[data-restore-ms]").forEach(btn => btn.addEventListener("click", async () => {
+    const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/milestones/${encodeURIComponent(btn.dataset.restoreMs)}/restore`, {});
+    state.bundle = r.bundle;
+    addChat("bot", "Restored draft milestone (an automatic safety backup of your previous work was saved first).");
+    renderBundle();
+  }));
+
+  // Cutting Room Floor
+  const sc = document.getElementById("scrapList");
+  sc.innerHTML = (b.scrapbook || []).slice(0, 8).map(it => `<div style="padding:5px 0;border-bottom:1px solid var(--surface-2);"><strong>${esc(it.title)}</strong> <span style="font-size:11px;color:var(--muted);">(${esc(it.kind)})</span></div>`).join("") || "Empty — cut scenes and stray ideas stay safe here.";
+
+  // Continuity & Style checks
+  const dl = document.getElementById("diagList");
+  dl.innerHTML = (b.diagnostics || []).map(d => `<div class="diag ${esc(d.severity)}">${esc(d.message)}</div>`).join("") || `<div class="diag">Continuity &amp; citation check: all clear.</div>`;
+  const allProse = (b.sections || []).map(s => s.prose || "").join("\n");
+  const stIssues = runLocalStyleCheck(allProse);
+  document.getElementById("styleList").innerHTML = stIssues.map(msg => `<div class="diag">${esc(msg)}</div>`).join("") || `<div class="diag">Style sheet: clean prose, no filter-word or passive-voice flags.</div>`;
+
+  // World Studio
+  document.getElementById("worldName").textContent = (b.world && b.world.name) || "World Notebook";
+  const facts = (b.entries || []).filter(e => e.truth_mode === "real_fact");
+  const canon = (b.entries || []).filter(e => e.truth_mode !== "real_fact");
+  const renderEntry = e => `<div style="padding:8px 0;border-bottom:1px solid var(--surface-2);display:flex;justify-content:space-between;gap:8px;"><div><strong>${esc(e.name)}</strong> <span class="pill" style="font-size:11px;">${esc(e.entry_type)}</span> ${e.timeline_date?`<span style="font-size:11.5px;color:var(--muted);">${esc(e.timeline_date)}</span>`:""}<div style="font-size:13px;color:var(--muted);margin-top:3px;">${esc(e.summary)}</div></div><button type="button" data-cut-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;align-self:start;">Archive</button></div>`;
+  document.getElementById("factsList").innerHTML = facts.map(renderEntry).join("") || `<div style="color:var(--muted);font-size:13px;">No real facts or research sources yet.</div>`;
+  document.getElementById("canonList").innerHTML = canon.map(renderEntry).join("") || `<div style="color:var(--muted);font-size:13px;">No characters, locations, or world rules yet.</div>`;
+  document.querySelectorAll("[data-cut-entry]").forEach(btn => btn.addEventListener("click", async () => {
+    await apiMut("DELETE", `/api/vault/entries/${encodeURIComponent(btn.dataset.cutEntry)}`);
+    await openWork(w.id, "world");
+  }));
+
+  // Cover Studio inherited banner (ZERO re-typing!)
+  const authors = (w.authors || []).join(" & ");
+  document.getElementById("coverBoundBanner").innerHTML = `<span><strong>Bound to Book:</strong> ${esc(w.title)} · ${esc(authors)} · ${esc(w.trim_size)} ${esc(w.paper_stock)} · ~${w.estimated_pages} pp (spine ${w.spine_width_in} in)</span><span class="pill ok">Synced</span>`;
+  if (w.cover_project_id) {
+    const url = `/api/cover-files/${encodeURIComponent(w.cover_project_id)}/kdp_ebook.jpg?t=${Date.now()}`;
+    const img = document.getElementById("coverProofImg");
+    const t160 = document.getElementById("coverThumb160");
+    img.src = url; t160.src = url;
+    img.classList.remove("hidden"); t160.classList.remove("hidden");
+  }
+
+  // Publish fields
+  document.getElementById("pTrim").value = w.trim_size || "6x9";
+  document.getElementById("pPaper").value = w.paper_stock || "cream";
+  document.getElementById("pIsbn").value = w.isbn || "";
+  document.getElementById("pSeries").value = w.series_name || "";
+  document.getElementById("pBlurb").value = w.blurb || "";
+}
+
+async function sendIntent(text, fromHome = false) {
+  const prompt = text.trim();
+  if (!prompt) return;
+  if (!fromHome) addChat("user", prompt);
   const lane = document.getElementById("laneSelect").value;
-  const logEl = document.getElementById("pipelineLog");
   try {
-    logEl.textContent = "Step 1/4: Exporting book details and manuscript...";
-    await apiPost("/api/tool", {
-      tool: "codex.update_story_meta",
-      scope: `book:${state.storyId}`,
-      lane,
-      arguments: { story_id: state.storyId, patch: { subtitle: "A Coastal Gothic Mystery", isbn: "978-1-960421-10-4", series_name: "Saltmarsh Tales", series_number: 1, trim_size: "6x9", paper_type: "cream" } },
-    });
-    const bRes = await apiPost("/api/tool", { tool: "codex.export_book_brief", scope: `book:${state.storyId}`, lane, arguments: { story_id: state.storyId } });
-    notifyWidget("w-codex", bRes.gateway);
-    const mRes = await apiPost("/api/tool", { tool: "codex.export_manuscript", scope: `book:${state.storyId}`, lane, arguments: { story_id: state.storyId } });
-    state.brief = bRes.gateway.result.brief;
-    state.chapters = mRes.gateway.result.chapters;
-
-    logEl.textContent = "Step 2/4: Compiling interior layout and page count...";
-    const iRes = await apiPost("/api/tool", { tool: "publish.compile_interior", scope: `book:${state.storyId}`, lane, arguments: { brief: state.brief, chapters: state.chapters } });
-    state.brief = iRes.gateway.result.updated_brief;
-
-    logEl.textContent = `Step 3/4: Rendering print and eBook covers (${state.brief.page_count} pages)...`;
-    const cRes = await apiPost("/api/tool", { tool: "cover.create_project", scope: "cover:new", lane, arguments: { brief: state.brief, formats: ["kdp_ebook", "kdp_paperback", "kdp_hardcover"] } });
-    state.coverPid = cRes.gateway.result.project.project_id;
-    const coverFrame = document.getElementById("w-cover");
-    if (coverFrame) {
-      const cfid = frameInstanceId(coverFrame);
-      const csess = await apiPost("/api/bridge/session", { widget_uri: "ui://cover-studio/preview", frame_id: cfid, bound_scope: `cover:${state.coverPid}` });
-      frameBridgeTokens.set(cfid, csess.bridge_token);
+    const res = await apiMut("POST", "/api/vault/intent", { prompt, active_work_id: state.activeWorkId, lane });
+    if (fromHome) document.getElementById("homeReply").textContent = res.reply;
+    else addChat("bot", res.reply);
+    if (res.action === "open_work" && res.work_id) {
+      await loadHome();
+      await openWork(res.work_id, res.studio || "write");
+      addChat("bot", res.reply);
+    } else if (res.action === "switch_studio" && res.studio) {
+      if (state.activeWorkId) await openWork(state.activeWorkId, res.studio);
+    } else if (state.activeWorkId) {
+      await openWork(state.activeWorkId, state.studio);
+    } else {
+      await loadHome();
     }
-    await apiPost("/api/tool", { tool: "cover.update_layout", scope: `cover:${state.coverPid}`, lane, arguments: { project_id: state.coverPid, patch: { palette: "emerald_fog", bg_hex: "#0C201C", accent_color: "#DCD2AC" }, regenerate_procedural: true } });
-    const rRes = await apiPost("/api/tool", { tool: "cover.render_package", scope: `cover:${state.coverPid}`, lane, arguments: { project_id: state.coverPid } });
-    state.coverPkg = rRes.gateway.result.package;
-    notifyWidget("w-cover", rRes.gateway);
-
-    const img = document.getElementById("coverPreview");
-    img.src = `/api/cover-files/${encodeURIComponent(state.coverPid)}/kdp_ebook.jpg?t=${Date.now()}`;
-    img.style.display = "block";
-    document.getElementById("downloadsBox").innerHTML = state.coverPkg.formats.map(f => {
-      const fn = f.path.split("/").pop();
-      return `<a class="dl-link" href="/api/cover-files/${encodeURIComponent(state.coverPid)}/${encodeURIComponent(fn)}" target="_blank">${esc(fn)}</a>`;
-    }).join("");
-
-    logEl.textContent = "Step 4/4: Running pre-release checks...";
-    const sRes = await apiPost("/api/tool", {
-      tool: "publish.stage_release",
-      scope: `release:${state.releaseId}`,
-      lane,
-      arguments: { release_id: state.releaseId, brief: state.brief, chapters: state.chapters, cover_package: state.coverPkg },
-    });
-    state.stageCs = sRes.gateway.changeset_id;
-    notifyWidget("w-publish", sRes.gateway);
-    renderStatus(sRes.status);
-    logEl.textContent = `Done: ${state.chapters.length} chapters, ${state.brief.page_count} pages, covers rendered, and pre-release checks passed.`;
   } catch (err) {
-    logEl.textContent = `Pipeline error: ${err.message}`;
+    if (fromHome) document.getElementById("homeReply").textContent = `Error: ${err.message}`;
+    else addChat("bot", `Error: ${err.message}`);
   }
-});
-
-document.getElementById("btnRequestRelease").addEventListener("click", async () => {
-  if (!state.stageCs) return;
-  try {
-    const res = await apiPost("/api/tool", {
-      tool: "publish.assemble_release",
-      scope: `release:${state.releaseId}`,
-      lane: document.getElementById("laneSelect").value,
-      arguments: { release_id: state.releaseId, expected_changeset_id: state.stageCs },
-    });
-    renderStatus(res.status);
-    addMsg("bot", `Release export queued for your approval (ID ${res.gateway.ticket_id}).`);
-  } catch (err) {
-    addMsg("bot", `Release request error: ${err.message}`);
-  }
-});
-
-document.getElementById("btnGoogleArt").addEventListener("click", async () => {
-  if (!state.coverPid) return;
-  try {
-    const res = await apiPost("/api/tool", {
-      tool: "cover.generate_art_google",
-      scope: `cover:${state.coverPid}`,
-      lane: document.getElementById("laneSelect").value,
-      arguments: { project_id: state.coverPid, prompt: "Misty coastal lantern over granite pier, oil painting" },
-    });
-    renderStatus(res.status);
-    addMsg("bot", `Cover art generation queued for your approval (ID ${res.gateway.ticket_id}).`);
-  } catch (err) {
-    addMsg("bot", `Google Art request error: ${err.message}`);
-  }
-});
-
-document.getElementById("sendBtn").addEventListener("click", async () => {
-  const input = document.getElementById("chatInput");
-  const msg = input.value.trim();
-  if (!msg) return;
-  input.value = "";
-  addMsg("user", msg);
-  try {
-    const res = await apiPost("/api/prompt", { message: msg, scope: `book:${state.storyId}`, lane: document.getElementById("laneSelect").value });
-    addMsg("bot", res.turn.reply);
-    renderStatus(res.status);
-  } catch (err) {
-    addMsg("bot", `Error: ${err.message}`);
-  }
-});
-
-async function boot() {
-  const st = await (await fetch("/api/status")).json();
-  renderStatus(st);
-  if (window.innerWidth <= 960) showPane("workspace");
-  addMsg("bot", "SovereignWorks is ready. Ask your assistant or use your installed apps.");
 }
-boot();
+
+// Wire top controls
+document.getElementById("btnHome").addEventListener("click", showHome);
+document.getElementById("workSelect").addEventListener("change", e => e.target.value ? openWork(e.target.value, "write") : showHome());
+document.querySelectorAll("#studioSeg button").forEach(b => b.addEventListener("click", () => switchStudio(b.dataset.studio)));
+document.getElementById("btnToggleRail").addEventListener("click", () => document.getElementById("viewStudio").classList.toggle("rail-closed"));
+document.getElementById("btnFocus").addEventListener("click", () => document.getElementById("viewStudio").classList.toggle("rail-closed"));
+document.getElementById("btnUndo").addEventListener("click", async () => { const r = await apiMut("POST", "/api/vault/undo", {}); addChat("bot", `Undone: ${r.summary || r.message}`); if (state.activeWorkId) await openWork(state.activeWorkId, state.studio); else await loadHome(); });
+document.getElementById("btnRedo").addEventListener("click", async () => { const r = await apiMut("POST", "/api/vault/redo", {}); addChat("bot", `Redone: ${r.summary || r.message}`); if (state.activeWorkId) await openWork(state.activeWorkId, state.studio); else await loadHome(); });
+document.getElementById("mTabCanvas").addEventListener("click", () => { document.getElementById("studioCanvas").classList.remove("m-hide"); document.getElementById("assistantRail").classList.add("m-hide"); });
+document.getElementById("mTabRail").addEventListener("click", () => { document.getElementById("studioCanvas").classList.add("m-hide"); document.getElementById("assistantRail").classList.remove("m-hide"); });
+document.getElementById("btnOpenApps").addEventListener("click", () => document.getElementById("appsModalBg").classList.remove("hidden"));
+
+// Approvals modal
+document.getElementById("approvalBadge").addEventListener("click", async () => {
+  const st = await apiGet("/api/status");
+  renderStatusHeader(st);
+  const pend = st.pending_approvals || [];
+  const rows = pend.map(t => `<div class="card" style="margin-bottom:8px;"><strong>${esc(t.tool_name)}</strong><div style="font-size:12.5px;color:var(--muted);margin:4px 0 8px;">${esc(t.summary || t.args_json)}</div><div style="display:flex;gap:8px;"><button class="primary" data-ap="${esc(t.ticket_id)}" data-dec="approved">Approve &amp; Run</button><button class="danger-soft" data-ap="${esc(t.ticket_id)}" data-dec="rejected">Reject</button></div></div>`).join("") || `<p style="color:var(--muted);">No pending approvals.</p>`;
+  showModal(`<h3>Approvals</h3>${rows}<button type="button" onclick="closeModal()">Close</button>`);
+  document.querySelectorAll("[data-ap]").forEach(b => b.addEventListener("click", async () => {
+    await apiMut("POST", `/api/approvals/${encodeURIComponent(b.dataset.ap)}`, { decision: b.dataset.dec, note: "Decided in SovereignWorks" });
+    closeModal();
+    await loadHome();
+    if (state.activeWorkId) await openWork(state.activeWorkId, state.studio);
+  }));
+});
+
+// Home & Rail commands + Voice
+const runHome = () => { const el = document.getElementById("homeInput"); const v = el.value; el.value = ""; sendIntent(v, true); };
+const runRail = () => { const el = document.getElementById("railInput"); const v = el.value; el.value = ""; sendIntent(v, false); };
+document.getElementById("homeGo").addEventListener("click", runHome);
+document.getElementById("homeInput").addEventListener("keydown", e => { if (e.key === "Enter") runHome(); });
+document.getElementById("railSend").addEventListener("click", runRail);
+document.getElementById("railInput").addEventListener("keydown", e => { if (e.key === "Enter") runRail(); });
+bindVoice("homeMic", "homeInput", runHome);
+bindVoice("railMic", "railInput", runRail);
+
+// Modals: New Work, Edit Author, Add Entry
+document.getElementById("btnNewWork").addEventListener("click", () => {
+  showModal(`<h3>New Work</h3>
+    <div class="field" style="margin-bottom:10px;"><label>Title</label><input id="nwTitle" placeholder="e.g. Shadows of 1923 Buffalo" /></div>
+    <div class="field" style="margin-bottom:10px;"><label>Kind</label><select id="nwType"><option value="novel">Novel</option><option value="short_story">Short Story</option><option value="article">Article</option><option value="essay">Essay</option></select></div>
+    <div class="field" style="margin-bottom:12px;"><label>Initial Premise (optional)</label><textarea id="nwPremise" rows="2"></textarea></div>
+    <div style="display:flex;gap:8px;"><button id="nwCreate" class="primary" type="button">Create Work</button><button type="button" onclick="closeModal()">Cancel</button></div>`);
+  document.getElementById("nwCreate").addEventListener("click", async () => {
+    const title = document.getElementById("nwTitle").value.trim();
+    if (!title) return;
+    const r = await apiMut("POST", "/api/vault/works", { title, doc_type: document.getElementById("nwType").value, premise: document.getElementById("nwPremise").value });
+    closeModal();
+    await loadHome();
+    await openWork(r.bundle.work.id, "write");
+  });
+});
+
+document.getElementById("btnEditAuthor").addEventListener("click", () => {
+  const a = (state.home && state.home.author) || {};
+  showModal(`<h3>Default Author Profile</h3>
+    <div class="field" style="margin-bottom:10px;"><label>Primary Pen Name</label><input id="apName" value="${esc(a.pen_name||"")}" /></div>
+    <div class="field" style="margin-bottom:10px;"><label>Co-Authors (comma separated)</label><input id="apCo" value="${esc((a.co_authors||[]).join(", "))}" /></div>
+    <div class="field" style="margin-bottom:12px;"><label>Short Bio</label><textarea id="apBio" rows="2">${esc(a.bio||"")}</textarea></div>
+    <div style="display:flex;gap:8px;"><button id="apSave" class="primary" type="button">Save Profile</button><button type="button" onclick="closeModal()">Cancel</button></div>`);
+  document.getElementById("apSave").addEventListener("click", async () => {
+    const co = document.getElementById("apCo").value.split(",").map(x => x.trim()).filter(Boolean);
+    await apiMut("POST", "/api/vault/author", { pen_name: document.getElementById("apName").value, co_authors: co, bio: document.getElementById("apBio").value });
+    closeModal();
+    await loadHome();
+  });
+});
+
+// Write Studio saves & actions
+document.getElementById("btnSaveConcept").addEventListener("click", async () => {
+  const w = state.bundle.work;
+  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { title: document.getElementById("cTitle").value, subtitle: document.getElementById("cSubtitle").value, target_words: Number(document.getElementById("cTargetWords").value || 80000), universal_truth: document.getElementById("cTruth").value, logline: document.getElementById("cLogline").value, premise: document.getElementById("cPremise").value } });
+  state.bundle = r.bundle;
+  addChat("bot", "Saved concept updates (and synced bound Cover if present).");
+  renderBundle();
+});
+
+document.getElementById("btnAddSection").addEventListener("click", async () => {
+  const title = prompt("New chapter or section title:", "New Scene");
+  if (!title) return;
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/sections`, { title });
+  state.bundle = r.bundle;
+  state.activeSectionId = r.section.id;
+  renderBundle();
+});
+
+document.getElementById("btnSaveSec").addEventListener("click", async () => {
+  if (!state.activeSectionId) return;
+  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, { patch: { title: document.getElementById("secTitle").value, beat_goal: document.getElementById("secBeat").value, pov: document.getElementById("secPov").value, location: document.getElementById("secLoc").value, timeline_date: document.getElementById("secDate").value, prose: document.getElementById("secProse").value } });
+  state.bundle = r.bundle;
+  renderBundle();
+});
+
+document.getElementById("btnArchiveSec").addEventListener("click", async () => {
+  if (!state.activeSectionId) return;
+  await apiMut("DELETE", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`);
+  addChat("bot", "Moved section safely to the Cutting Room Floor (Undo anytime).");
+  await openWork(state.activeWorkId, "write");
+});
+
+document.getElementById("btnSaveMilestone").addEventListener("click", async () => {
+  const name = prompt("Name this draft milestone (e.g. First Draft, Alternate Ending):", "First Draft");
+  if (!name) return;
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/milestones`, { name });
+  state.bundle = r.bundle;
+  renderBundle();
+});
+
+document.getElementById("btnAddScrap").addEventListener("click", async () => {
+  const title = prompt("Idea or note for Cutting Room Floor:");
+  if (!title) return;
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/scrapbook`, { kind: "idea", title });
+  state.bundle = r.bundle;
+  renderBundle();
+});
+
+document.getElementById("btnAddEntry").addEventListener("click", () => {
+  showModal(`<h3>Add World / Research Entry</h3>
+    <div class="field" style="margin-bottom:8px;"><label>Truth Mode</label><select id="weMode"><option value="real_fact">Real Fact / Source</option><option value="fictional_canon">Fictional Canon</option></select></div>
+    <div class="field" style="margin-bottom:8px;"><label>Type</label><select id="weType"><option value="fact">Fact</option><option value="source">Source</option><option value="event">Historical Event</option><option value="claim">Claim</option><option value="character">Character</option><option value="location">Location</option><option value="world_rule">World Rule</option></select></div>
+    <div class="field" style="margin-bottom:8px;"><label>Name</label><input id="weName" /></div>
+    <div class="field" style="margin-bottom:8px;"><label>Timeline Date (optional)</label><input id="weDate" placeholder="e.g. 1929-06-22" /></div>
+    <div class="field" style="margin-bottom:10px;"><label>Summary</label><textarea id="weSum" rows="2"></textarea></div>
+    <div style="display:flex;gap:8px;"><button id="weSave" class="primary" type="button">Add Entry</button><button type="button" onclick="closeModal()">Cancel</button></div>`);
+  document.getElementById("weSave").addEventListener("click", async () => {
+    await apiMut("POST", `/api/vault/worlds/${encodeURIComponent(state.bundle.work.world_id)}/entries`, { truth_mode: document.getElementById("weMode").value, entry_type: document.getElementById("weType").value, name: document.getElementById("weName").value, timeline_date: document.getElementById("weDate").value, summary: document.getElementById("weSum").value });
+    closeModal();
+    await openWork(state.activeWorkId, "world");
+  });
+});
+
+// Cover Studio & Publish Studio
+document.getElementById("btnSyncCover").addEventListener("click", async () => {
+  const statusEl = document.getElementById("coverStatus");
+  statusEl.textContent = "Syncing from book and rendering 300 DPI files...";
+  try {
+    const res = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/cover/sync`, { palette: document.getElementById("coverPalette").value, lane: document.getElementById("laneSelect").value });
+    const img = document.getElementById("coverProofImg");
+    const t160 = document.getElementById("coverThumb160");
+    img.src = res.preview_url + "?t=" + Date.now();
+    t160.src = img.src;
+    img.classList.remove("hidden"); t160.classList.remove("hidden");
+    document.getElementById("coverDownloads").innerHTML = (res.files || []).map(f => `<a href="${esc(f.url)}" target="_blank">${esc(f.name)}</a>`).join("");
+    statusEl.textContent = `Rendered 300 DPI package for '${res.brief.title}' (${res.brief.page_count} pp).`;
+    await openWork(state.activeWorkId, "cover");
+  } catch (err) { statusEl.textContent = `Error: ${err.message}`; }
+});
+
+document.getElementById("coverProofImg").addEventListener("click", e => {
+  showModal(`<img src="${esc(e.target.src)}" style="width:100%;border-radius:8px;" alt="Zoomed cover" /><div style="margin-top:10px;text-align:right;"><button type="button" onclick="closeModal()">Close</button></div>`);
+});
+
+document.getElementById("btnCloudArt").addEventListener("click", async () => {
+  const pid = state.bundle.work.cover_project_id;
+  if (!pid) { alert("Sync & Render a cover from this book first."); return; }
+  const res = await apiMut("POST", "/api/tool", { tool: "cover.generate_artwork", scope: `cover:${pid}`, lane: document.getElementById("laneSelect").value, arguments: { project_id: pid, prompt: `Cover art for ${state.bundle.work.title}`, provider: "google" } });
+  renderStatusHeader(res.status);
+  addChat("bot", `Queued cloud cover art for your approval (${res.gateway.ticket_id}).`);
+});
+
+document.getElementById("btnSavePubMeta").addEventListener("click", async () => {
+  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}`, { patch: { trim_size: document.getElementById("pTrim").value, paper_stock: document.getElementById("pPaper").value, isbn: document.getElementById("pIsbn").value, series_name: document.getElementById("pSeries").value, blurb: document.getElementById("pBlurb").value } });
+  state.bundle = r.bundle;
+  document.getElementById("publishLog").textContent = "Saved specs and synced bound cover geometry.";
+  renderBundle();
+});
+
+document.getElementById("btnStageRelease").addEventListener("click", async () => {
+  document.getElementById("publishLog").textContent = "Compiling interior and staging release...";
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/publish/stage`, { lane: document.getElementById("laneSelect").value });
+  document.getElementById("publishLog").textContent = `Staged release ${r.release_id} cleanly (ready for final approval).`;
+});
+
+document.getElementById("btnRequestPublish").addEventListener("click", async () => {
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/publish/request`, { lane: document.getElementById("laneSelect").value });
+  renderStatusHeader(r.status);
+  document.getElementById("publishLog").textContent = `Final release queued in Approvals (${r.gateway.ticket_id}).`;
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeModal();
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f" && state.activeWorkId) {
+    e.preventDefault();
+    document.getElementById("viewStudio").classList.toggle("rail-closed");
+  }
+});
+
+addChat("bot", "SovereignWorks is ready. Tell me what you'd like to work on — or tap the mic to talk.");
+loadHome();
 </script>
 </body>
 </html>
