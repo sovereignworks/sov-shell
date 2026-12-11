@@ -430,7 +430,7 @@ function renderStatus(st) {
   if (!st) return;
   state.storyId = st.default_story_id || state.storyId;
   const packCount = (st.packs || []).length || 3;
-  document.getElementById("packBadge").textContent = `${packCount} Packs · ${(st.tools || []).length} tools · ${st.pack_sha256}`;
+  document.getElementById("packBadge").textContent = `${packCount} Installed Apps · ${(st.tools || []).length} actions`;
   const pend = st.pending_approvals || [];
   const ab = document.getElementById("approvalBadge");
   ab.textContent = `${pend.length} Pending`;
@@ -439,10 +439,10 @@ function renderStatus(st) {
   const qb = document.getElementById("qwenBadge");
   const qs = st.qwen_status || {};
   if (qs.configured) {
-    qb.textContent = `Qwen ACP: ${qs.model || "local"} @ ${qs.host || "configured"}`;
+    qb.textContent = `Assistant: ${qs.model || "Local"}`;
     qb.className = "pill ok";
   } else {
-    qb.textContent = "Qwen Local: Unconfigured (Router Fallback)";
+    qb.textContent = "Assistant: Offline";
     qb.className = "pill muted";
   }
 
@@ -515,7 +515,7 @@ document.getElementById("btnRunPipeline").addEventListener("click", async () => 
   const lane = document.getElementById("laneSelect").value;
   const logEl = document.getElementById("pipelineLog");
   try {
-    logEl.textContent = "Step 1/4: Enriching & exporting CODEX sov.book.brief@1...";
+    logEl.textContent = "Step 1/4: Exporting book details and manuscript...";
     await apiPost("/api/tool", {
       tool: "codex.update_story_meta",
       scope: `book:${state.storyId}`,
@@ -528,11 +528,11 @@ document.getElementById("btnRunPipeline").addEventListener("click", async () => 
     state.brief = bRes.gateway.result.brief;
     state.chapters = mRes.gateway.result.chapters;
 
-    logEl.textContent = "Step 2/4: Compiling Publishing KDP interior & exact page count...";
+    logEl.textContent = "Step 2/4: Compiling interior layout and page count...";
     const iRes = await apiPost("/api/tool", { tool: "publish.compile_interior", scope: `book:${state.storyId}`, lane, arguments: { brief: state.brief, chapters: state.chapters } });
     state.brief = iRes.gateway.result.updated_brief;
 
-    logEl.textContent = `Step 3/4: Rendering 300 DPI Cover Studio PDFs + eBook (${state.brief.page_count} pp)...`;
+    logEl.textContent = `Step 3/4: Rendering print and eBook covers (${state.brief.page_count} pages)...`;
     const cRes = await apiPost("/api/tool", { tool: "cover.create_project", scope: "cover:new", lane, arguments: { brief: state.brief, formats: ["kdp_ebook", "kdp_paperback", "kdp_hardcover"] } });
     state.coverPid = cRes.gateway.result.project.project_id;
     const coverFrame = document.getElementById("w-cover");
@@ -554,7 +554,7 @@ document.getElementById("btnRunPipeline").addEventListener("click", async () => 
       return `<a class="dl-link" href="/api/cover-files/${encodeURIComponent(state.coverPid)}/${encodeURIComponent(fn)}" target="_blank">${esc(fn)}</a>`;
     }).join("");
 
-    logEl.textContent = "Step 4/4: Staging Publishing Cross-Artifact KDP Release Gate...";
+    logEl.textContent = "Step 4/4: Running pre-release checks...";
     const sRes = await apiPost("/api/tool", {
       tool: "publish.stage_release",
       scope: `release:${state.releaseId}`,
@@ -564,7 +564,7 @@ document.getElementById("btnRunPipeline").addEventListener("click", async () => 
     state.stageCs = sRes.gateway.changeset_id;
     notifyWidget("w-publish", sRes.gateway);
     renderStatus(sRes.status);
-    logEl.textContent = `Pipeline complete: ${state.chapters.length} chapters → ${state.brief.page_count} pp → 300 DPI Covers → Release Gate PASS.`;
+    logEl.textContent = `Done: ${state.chapters.length} chapters, ${state.brief.page_count} pages, covers rendered, and pre-release checks passed.`;
   } catch (err) {
     logEl.textContent = `Pipeline error: ${err.message}`;
   }
