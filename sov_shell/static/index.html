@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>SOV Mega-App Shell — Unified Author, Publishing &amp; Ops Cockpit</title>
+<title>SovereignWorks</title>
 <style>
   :root {
     --bg: #070c18; --panel: #0f172a; --card: #1e293b; --border: #334155;
@@ -69,54 +69,54 @@
 <body>
 <header>
   <div class="brand">
-    <span>SOV Mega-App Shell</span>
-    <span id="packBadge" class="pill">Loading packs...</span>
+    <span>SovereignWorks</span>
+    <span id="packBadge" class="pill">Loading apps...</span>
     <span id="approvalBadge" class="pill ok">0 Pending</span>
-    <span id="qwenBadge" class="pill muted">Qwen Local: Checking...</span>
+    <span id="qwenBadge" class="pill muted">Assistant: Checking...</span>
   </div>
   <div class="controls">
-    <select id="laneSelect" aria-label="Agent Lane">
-      <option value="qwen-aule-local">Qwen on Aule (Local Default)</option>
-      <option value="claude-opus-5-5">Escalate: Claude Opus (ACP)</option>
-      <option value="codex-5-4">Escalate: Codex (ACP)</option>
-      <option value="agy">Escalate: AGY (ACP)</option>
+    <select id="laneSelect" aria-label="Assistant">
+      <option value="qwen-aule-local">Local Assistant (Qwen4 on Aule)</option>
+      <option value="claude-opus-5-5">Claude Opus</option>
+      <option value="codex-5-4">Codex</option>
+      <option value="agy">AGY</option>
     </select>
   </div>
 </header>
 
 <div class="mobile-tabs">
-  <button id="tabWorkspace" type="button">Apps &amp; Widgets</button>
-  <button id="tabInbox" type="button">Inbox &amp; Chat</button>
+  <button id="tabWorkspace" type="button">Apps</button>
+  <button id="tabInbox" type="button">Assistant &amp; Approvals</button>
 </div>
 
 <div class="shell">
   <main id="pane-workspace">
     <div class="card">
-      <h3>Cross-App Pipeline (Every Button = PolicyGateway Command)</h3>
+      <h3>Quick Actions</h3>
       <div id="pipeGrid" class="pipe-grid">
-        <button id="btnRunPipeline" class="primary" type="button">1-4. Run Book → Cover → Gate</button>
-        <button id="btnRequestRelease" type="button">5. Request KDP Release (Tier-2)</button>
-        <button id="btnGoogleArt" type="button">Google Imagen Art (Tier-2)</button>
+        <button id="btnRunPipeline" class="primary" type="button">Run Sample Workflow</button>
+        <button id="btnRequestRelease" type="button">Request Release (Approval)</button>
+        <button id="btnGoogleArt" type="button">Generate Cover Art (Approval)</button>
       </div>
-      <div id="pipelineLog" style="font-size:12px;color:var(--muted);margin-top:8px;">Ready. Click "1-4. Run Book → Cover → Gate" to chain CODEX → Publishing → Cover Studio live.</div>
+      <div id="pipelineLog" style="font-size:12px;color:var(--muted);margin-top:8px;">Ready. Run a workflow or ask your assistant across your installed apps.</div>
     </div>
 
     <div class="card">
-      <h3>Live Sandboxed MCP Apps Widgets (Opaque-Origin ui:// AppBridge)</h3>
+      <h3>App Previews</h3>
       <div id="widgetGrid" class="widget-grid">
-        <iframe id="w-codex" data-uri="ui://codex-sage/story-card" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/codex-sage/story-card" title="CODEX Widget"></iframe>
-        <iframe id="w-cover" data-uri="ui://cover-studio/preview" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/cover-studio/preview" title="Cover Studio Widget"></iframe>
-        <iframe id="w-publish" data-uri="ui://publish-desk/release-card" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/publish-desk/release-card" title="Publish Desk Widget"></iframe>
+        <iframe id="w-codex" data-uri="ui://codex-sage/story-card" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/codex-sage/story-card" title="Infinite Codex"></iframe>
+        <iframe id="w-cover" data-uri="ui://cover-studio/preview" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/cover-studio/preview" title="Cover Studio"></iframe>
+        <iframe id="w-publish" data-uri="ui://publish-desk/release-card" class="mcp-widget" sandbox="allow-scripts" src="/api/ui/publish-desk/release-card" title="Publishing"></iframe>
       </div>
     </div>
 
     <div class="card">
-      <h3>Mounted SOV Apps &amp; Data Contracts (JSON Schema 2020-12)</h3>
+      <h3>Installed Apps</h3>
       <div id="packsGrid" class="packs-grid"></div>
     </div>
 
     <div class="card">
-      <h3>Verified Outputs &amp; Downloads</h3>
+      <h3>Outputs &amp; Downloads</h3>
       <div class="out-flex">
         <img id="coverPreview" class="cover-thumb" alt="Live 300 DPI Cover Preview" />
         <div id="downloadsBox" style="font-size:12.5px;color:var(--muted);">No outputs generated yet.</div>
@@ -126,21 +126,21 @@
 
   <aside id="pane-inbox">
     <div class="card" style="margin-bottom:0;">
-      <h3>Tier-2 Approvals Inbox (Phone-Ready)</h3>
+      <h3>Approvals</h3>
       <div id="approvalsList" style="font-size:12.5px;color:var(--muted);">No pending approvals.</div>
     </div>
 
     <div class="card" style="margin-bottom:0;">
-      <h3>Unified Agent Chat (Local Qwen / ACP Escalation)</h3>
+      <h3>Assistant</h3>
       <div id="chatLog" class="chat-log"></div>
       <div style="display:flex;gap:6px;">
-        <input id="chatInput" style="flex:1;min-width:0;" placeholder="Ask across mounted SOV Apps..." />
+        <input id="chatInput" style="flex:1;min-width:0;" placeholder="Ask across your installed apps..." />
         <button id="sendBtn" class="primary" type="button">Send</button>
       </div>
     </div>
 
     <div class="card" style="margin-bottom:0;">
-      <h3>Append-Only PolicyGateway Audit Trail</h3>
+      <h3>Activity Log</h3>
       <div id="auditList"></div>
     </div>
   </aside>
@@ -456,7 +456,7 @@ function renderStatus(st) {
   if (!pend.length) {
     const sp = document.createElement("span");
     sp.style.color = "var(--muted)";
-    sp.textContent = "No pending Tier-2 approvals.";
+    sp.textContent = "No pending approvals.";
     aList.appendChild(sp);
   } else {
     for (const t of pend) {
@@ -489,7 +489,7 @@ function renderStatus(st) {
 
 async function decideTicket(ticketId, decision) {
   try {
-    const res = await apiPost(`/api/approvals/${encodeURIComponent(ticketId)}`, { decision, note: "Decided in SOV Mega-App Shell" });
+    const res = await apiPost(`/api/approvals/${encodeURIComponent(ticketId)}`, { decision, note: "Decided in SovereignWorks" });
     renderStatus(res.status);
     const ex = res.decision && res.decision.execution;
     if (decision === "approved" && ex && ex.ok && ex.result && ex.result.bundle_path) {
@@ -580,7 +580,7 @@ document.getElementById("btnRequestRelease").addEventListener("click", async () 
       arguments: { release_id: state.releaseId, expected_changeset_id: state.stageCs },
     });
     renderStatus(res.status);
-    addMsg("bot", `Requested Tier-2 release export -> ticket ${res.gateway.ticket_id} added to Approvals Inbox.`);
+    addMsg("bot", `Release export queued for your approval (ID ${res.gateway.ticket_id}).`);
   } catch (err) {
     addMsg("bot", `Release request error: ${err.message}`);
   }
@@ -596,7 +596,7 @@ document.getElementById("btnGoogleArt").addEventListener("click", async () => {
       arguments: { project_id: state.coverPid, prompt: "Misty coastal lantern over granite pier, oil painting" },
     });
     renderStatus(res.status);
-    addMsg("bot", `Requested Tier-2 Google Imagen art -> ticket ${res.gateway.ticket_id} added to Approvals Inbox.`);
+    addMsg("bot", `Cover art generation queued for your approval (ID ${res.gateway.ticket_id}).`);
   } catch (err) {
     addMsg("bot", `Google Art request error: ${err.message}`);
   }
@@ -621,7 +621,7 @@ async function boot() {
   const st = await (await fetch("/api/status")).json();
   renderStatus(st);
   if (window.innerWidth <= 960) showPane("workspace");
-  addMsg("bot", "SOV Mega-App Shell online. Opaque-origin sandboxed widgets + Tier-2 Approvals Inbox ready.");
+  addMsg("bot", "SovereignWorks is ready. Ask your assistant or use your installed apps.");
 }
 boot();
 </script>

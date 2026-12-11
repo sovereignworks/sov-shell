@@ -320,7 +320,7 @@ def create_app(
     csrf_token = secrets.token_urlsafe(24)
     hosts = _resolve_allowed_hosts(allowed_hosts)
 
-    app = FastAPI(title="SOV Mega-App Shell", version="0.1.0")
+    app = FastAPI(title="SovereignWorks", version="0.1.0")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     @app.middleware("http")
