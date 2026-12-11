@@ -68,6 +68,39 @@ def _http_json(
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _format_coach_result(
+    body: dict[str, Any], lane: str, model_hint: str
+) -> tuple[bool, str, dict[str, Any]]:
+    st, ans = (
+        str(body.get("state") or ""),
+        str(body.get("answer") or body.get("output") or "").strip(),
+    )
+    ok = st in ("done", "succeeded") and bool(ans)
+    reply = (
+        ans
+        if ok
+        else (
+            str(body.get("error") or "").strip() or f"Story Coach call failed ({st or 'unknown'})."
+        )
+    )
+    return (
+        ok,
+        ans,
+        {
+            "lane": lane,
+            "mode": "coach_pro_agent",
+            "model": str(body.get("model") or model_hint or "claude-opus-5-5"),
+            "reply": reply,
+            "tool_result": {
+                "ok": ok,
+                "client": body.get("client"),
+                "state": st,
+                "error": "" if ok else reply,
+            },
+        },
+    )
+
+
 def run_coach_pro_turn(
     *,
     state: StateStore,
@@ -79,13 +112,9 @@ def run_coach_pro_turn(
     model_hint: str = "",
 ) -> dict[str, Any]:
     """Call scoped sov-agent POST /v1/calls (zero workspace) for high-end Story Coach reasoning."""
-    base = _validated_coach_url(agent_url)
-    tok_path = Path(token_file)
-    if not tok_path.is_file():
-        raise PermissionError("High-end Story Coach token file is not configured")
-    token = tok_path.read_text(encoding="utf-8").strip()
-    if not token:
-        raise PermissionError("High-end Story Coach token is empty")
+    base, tok_path = _validated_coach_url(agent_url), Path(token_file)
+    if not tok_path.is_file() or not (token := tok_path.read_text(encoding="utf-8").strip()):
+        raise PermissionError("High-end Story Coach token file is missing or empty")
     selector: dict[str, Any] = (
         json.loads(model_hint)
         if model_hint.startswith("{")
@@ -105,24 +134,17 @@ def run_coach_pro_turn(
         },
         timeout=65,
     )
-    call_id = str(body.get("id") or body.get("call_id") or "")
-    deadline = time.monotonic() + max(10, timeout_s - 50)
+    call_id, deadline = (
+        str(body.get("id") or body.get("call_id") or ""),
+        time.monotonic() + max(10, timeout_s - 50),
+    )
     while call_id and body.get("state") in ("queued", "running") and time.monotonic() < deadline:
         time.sleep(1.5)
         body = _http_json(f"{base}/v1/calls/{call_id}", token, timeout=15)
-    reply = str(body.get("answer") or body.get("output") or body.get("error") or "").strip()
-    state.append_turn(session_id, "assistant", lane, reply[:4000])
-    return {
-        "lane": lane,
-        "mode": "coach_pro_agent",
-        "model": str(body.get("model") or model_hint or "claude-opus-5-5"),
-        "reply": reply or "No reply received from Story Coach.",
-        "tool_result": {
-            "ok": body.get("state") == "succeeded" or bool(reply),
-            "client": body.get("client"),
-            "state": body.get("state"),
-        },
-    }
+    ok, answer_text, result = _format_coach_result(body, lane, model_hint)
+    if ok:
+        state.append_turn(session_id, "assistant", lane, answer_text[:4000])
+    return result
 
 
 def _summarize_work_state(bundle: dict[str, Any]) -> list[str]:

@@ -566,7 +566,9 @@ class UnifiedVault:
             self._commit()
             return self._raw_row("scrapbook_items", sid) or {}
 
-    def save_milestone(self, work_id: str, *, name: str, note: str = "") -> dict[str, Any]:
+    def save_milestone(
+        self, work_id: str, *, name: str, note: str = "", record_undo: bool = True
+    ) -> dict[str, Any]:
         mid, ts = f"ms_{uuid.uuid4().hex[:8]}", now_iso()
         with self._lock:
             work = self._raw_row("works", work_id)
@@ -597,24 +599,25 @@ class UnifiedVault:
                 "UPDATE works SET active_draft_name=?, updated_at=? WHERE id=?",
                 (name.strip(), ts, work_id),
             )
-            self._record_undo_ops(
-                f"work:{work_id}",
-                f"Saved milestone '{name.strip()}'",
-                [
-                    {
-                        "table": "draft_milestones",
-                        "row_id": mid,
-                        "before": None,
-                        "after": self._raw_row("draft_milestones", mid),
-                    },
-                    {
-                        "table": "works",
-                        "row_id": work_id,
-                        "before": work,
-                        "after": self._raw_row("works", work_id),
-                    },
-                ],
-            )
+            if record_undo:
+                self._record_undo_ops(
+                    f"work:{work_id}",
+                    f"Saved milestone '{name.strip()}'",
+                    [
+                        {
+                            "table": "draft_milestones",
+                            "row_id": mid,
+                            "before": None,
+                            "after": self._raw_row("draft_milestones", mid),
+                        },
+                        {
+                            "table": "works",
+                            "row_id": work_id,
+                            "before": work,
+                            "after": self._raw_row("works", work_id),
+                        },
+                    ],
+                )
             self._commit()
             return {
                 "id": mid,
@@ -633,22 +636,31 @@ class UnifiedVault:
             ).fetchone()
             if not row:
                 raise KeyError(f"milestone_not_found:{milestone_id}")
+            before_work, before_secs = (
+                self._raw_row("works", work_id),
+                {
+                    str(r["id"]): dict(r)
+                    for r in self._conn.execute(
+                        "SELECT * FROM sections WHERE work_id=?", (work_id,)
+                    ).fetchall()
+                },
+            )
             self.save_milestone(
                 work_id,
                 name=f"Auto-backup before '{row['name']}'",
                 note="Automatic safety snapshot",
+                record_undo=False,
             )
             snap = json.loads(row["snapshot_json"])
-            w = snap["work"]
             self._conn.execute(
                 "UPDATE works SET phase=?, title=?, subtitle=?, premise=?, universal_truth=?, logline=?, active_draft_name=?, updated_at=? WHERE id=?",
                 (
-                    w["phase"],
-                    w["title"],
-                    w["subtitle"],
-                    w["premise"],
-                    w["universal_truth"],
-                    w["logline"],
+                    snap["work"]["phase"],
+                    snap["work"]["title"],
+                    snap["work"]["subtitle"],
+                    snap["work"]["premise"],
+                    snap["work"]["universal_truth"],
+                    snap["work"]["logline"],
                     row["name"],
                     now_iso(),
                     work_id,
@@ -657,6 +669,29 @@ class UnifiedVault:
             self._conn.execute("UPDATE sections SET archived=1 WHERE work_id=?", (work_id,))
             for s in snap["sections"]:
                 self._apply_raw("sections", s["id"], {**s, "archived": 0})
+            self._record_undo_ops(
+                f"work:{work_id}",
+                f"Restored milestone '{row['name']}'",
+                [
+                    {
+                        "table": "works",
+                        "row_id": work_id,
+                        "before": before_work,
+                        "after": self._raw_row("works", work_id),
+                    },
+                    *[
+                        {
+                            "table": "sections",
+                            "row_id": sid,
+                            "before": before_secs.get(sid),
+                            "after": self._raw_row("sections", sid),
+                        }
+                        for sid in sorted(
+                            set(before_secs) | {str(s["id"]) for s in snap["sections"]}
+                        )
+                    ],
+                ],
+            )
             self._commit()
             return self.get_work_bundle(work_id)
 

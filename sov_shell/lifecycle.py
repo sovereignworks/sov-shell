@@ -577,40 +577,42 @@ def apply_outline_style_op(
 
 
 def advance_stage_op(vault: Any, work_id: str) -> dict[str, Any]:
-    bundle = vault.get_work_bundle(work_id)
-    lc = bundle["lifecycle"]
-    if not lc["can_advance"] or not lc["next_stage"]:
-        missing = [c["label"] for c in lc["active_checks"] if not c["ok"]]
-        raise ValueError("stage_not_ready:" + "; ".join(missing))
-    cur = lc["current_stage"]
-    nxt = lc["next_stage"]
-    dnum = int(lc["draft_number"])
-    with atomic_batch(vault, f"work:{work_id}", f"Advanced stage {cur} -> {nxt}"):
-        if cur == "drafting" and nxt == "revising":
-            vault.save_milestone(
-                work_id,
-                name=f"Draft {dnum} — First Complete Pass",
-                note="Frozen on advance to Revising",
+    with vault._lock:
+        lc = vault.get_work_bundle(work_id)["lifecycle"]
+        if not lc["can_advance"] or not lc["next_stage"]:
+            raise ValueError(
+                "stage_not_ready:"
+                + "; ".join(c["label"] for c in lc["active_checks"] if not c["ok"])
             )
-        elif cur == "revising" and nxt == "editing":
-            vault.save_milestone(
-                work_id,
-                name=f"Draft {dnum} — Manuscript for Editing",
-                note="Handed off from Infinite Codex to Editorial",
-            )
-        elif cur == "editing" and nxt == "publishing":
-            vault.save_milestone(
-                work_id,
-                name=f"Final Manuscript (Draft {dnum})",
-                note="Frozen on advance to Publishing",
-            )
-        unlocked = lc["unlocked_stage"]
-        new_unlocked = nxt if STAGE_INDEX[nxt] > STAGE_INDEX[unlocked] else unlocked
-        return vault.update_work(
-            work_id,
-            {"phase": nxt, "unlocked_stage": new_unlocked},
-            allow_lifecycle_fields=True,
+        cur, nxt, dnum, unlocked = (
+            lc["current_stage"],
+            lc["next_stage"],
+            int(lc["draft_number"]),
+            lc["unlocked_stage"],
         )
+        with atomic_batch(vault, f"work:{work_id}", f"Advanced stage {cur} -> {nxt}"):
+            if cur == "drafting" and nxt == "revising":
+                vault.save_milestone(
+                    work_id,
+                    name=f"Draft {dnum} — First Complete Pass",
+                    note="Frozen on advance to Revising",
+                )
+            elif cur == "revising" and nxt == "editing":
+                vault.save_milestone(
+                    work_id,
+                    name=f"Draft {dnum} — Manuscript for Editing",
+                    note="Handed off from Infinite Codex to Editorial",
+                )
+            elif cur == "editing" and nxt == "publishing":
+                vault.save_milestone(
+                    work_id,
+                    name=f"Final Manuscript (Draft {dnum})",
+                    note="Frozen on advance to Publishing",
+                )
+            new_unlocked = nxt if STAGE_INDEX[nxt] > STAGE_INDEX[unlocked] else unlocked
+            return vault.update_work(
+                work_id, {"phase": nxt, "unlocked_stage": new_unlocked}, allow_lifecycle_fields=True
+            )
 
 
 def start_next_draft_op(
@@ -619,21 +621,17 @@ def start_next_draft_op(
     target = normalize_stage(return_to)
     if target not in ("prewriting", "planning", "drafting"):
         raise ValueError("invalid_draft_return_stage")
-    bundle = vault.get_work_bundle(work_id)
-    dnum = int(bundle["work"].get("draft_number") or 1)
-    nxt_num = dnum + 1
-    with atomic_batch(vault, f"work:{work_id}", f"Started Draft {nxt_num}"):
-        vault.save_milestone(
-            work_id,
-            name=f"Draft {dnum} Archive",
-            note=note or "Saved before starting next draft cycle",
-        )
-        return vault.update_work(
-            work_id,
-            {
-                "draft_number": nxt_num,
-                "active_draft_name": f"Draft {nxt_num}",
-                "phase": target,
-            },
-            allow_lifecycle_fields=True,
-        )
+    with vault._lock:
+        dnum = int(vault.get_work_bundle(work_id)["work"].get("draft_number") or 1)
+        nxt_num = dnum + 1
+        with atomic_batch(vault, f"work:{work_id}", f"Started Draft {nxt_num}"):
+            vault.save_milestone(
+                work_id,
+                name=f"Draft {dnum} Archive",
+                note=note or "Saved before starting next draft cycle",
+            )
+            return vault.update_work(
+                work_id,
+                {"draft_number": nxt_num, "active_draft_name": f"Draft {nxt_num}", "phase": target},
+                allow_lifecycle_fields=True,
+            )
