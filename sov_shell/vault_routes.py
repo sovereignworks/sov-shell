@@ -9,11 +9,12 @@ from fastapi import Cookie, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from sov_shell.coach import (
-    apply_coach_proposal,
+    apply_coach_proposals_atomic,
     build_story_coach_prompt,
     parse_coach_proposals,
 )
 from sov_shell.host import MegaAppHost
+from sov_shell.lifecycle import advance_stage_op, apply_outline_style_op, start_next_draft_op
 
 
 class WorkPatch(BaseModel):
@@ -224,7 +225,7 @@ def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
         res = host.vault.undo()
         return {
             "ok": True,
-            "reply": res.get("summary") or res.get("message") or "Undone.",
+            "reply": res.get("summary") or "Undone.",
             "action": "refresh",
             "undo": res,
         }
@@ -232,7 +233,7 @@ def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
         res = host.vault.redo()
         return {
             "ok": True,
-            "reply": res.get("summary") or res.get("message") or "Redone.",
+            "reply": res.get("summary") or "Redone.",
             "action": "refresh",
             "redo": res,
         }
@@ -561,11 +562,12 @@ def _register_vault_studio_routes(
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
         style = _req_str(body, "style", 64)
-        seed = bool(body.get("seed_beats", True))
         return {
             "ok": True,
             "bundle": run_or_http(
-                lambda: host.vault.apply_outline_style(work_id, style, seed_beats=seed)
+                lambda: apply_outline_style_op(
+                    host.vault, work_id, style, seed_beats=bool(body.get("seed_beats", True))
+                )
             ),
         }
 
@@ -576,7 +578,7 @@ def _register_vault_studio_routes(
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
-        return {"ok": True, "bundle": run_or_http(lambda: host.vault.advance_stage(work_id))}
+        return {"ok": True, "bundle": run_or_http(lambda: advance_stage_op(host.vault, work_id))}
 
     @app.post("/api/vault/works/{work_id}/drafts/next")
     def vault_next_draft(
@@ -586,12 +588,15 @@ def _register_vault_studio_routes(
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
-        ret = str(body.get("return_to") or "planning")
-        note = str(body.get("note") or "")
         return {
             "ok": True,
             "bundle": run_or_http(
-                lambda: host.vault.start_next_draft(work_id, return_to=ret, note=note)
+                lambda: start_next_draft_op(
+                    host.vault,
+                    work_id,
+                    return_to=str(body.get("return_to") or "planning"),
+                    note=str(body.get("note") or ""),
+                )
             ),
         }
 
@@ -610,13 +615,10 @@ def _register_vault_studio_routes(
         if not items:
             raise HTTPException(status_code=400, detail="missing_proposals")
 
-        def _do_apply() -> dict[str, Any]:
-            bundle: dict[str, Any] = {}
-            for prop in items[:8]:
-                bundle = apply_coach_proposal(host.vault, work_id, prop)
-            return bundle
-
-        return {"ok": True, "bundle": run_or_http(_do_apply)}
+        return {
+            "ok": True,
+            "bundle": run_or_http(lambda: apply_coach_proposals_atomic(host.vault, work_id, items)),
+        }
 
     @app.post("/api/vault/intent")
     def vault_intent(

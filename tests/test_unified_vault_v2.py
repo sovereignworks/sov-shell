@@ -192,15 +192,35 @@ def test_gated_writer_lifecycle_swain_draft_cycle_and_coach_pro(
         assert b["lifecycle"]["unlocked_stage"] == "prewriting"
         assert b["lifecycle"]["active_app"] == "codex"
 
-        # Jumping ahead to Drafting is blocked (403 stage_locked)
+        # Jumping ahead to Drafting (even trying to spoof unlocked_stage!) is blocked (403 stage_locked)
         jump = client.patch(
-            f"/api/vault/works/{wid}", json={"patch": {"phase": "drafting"}}, headers=headers
+            f"/api/vault/works/{wid}",
+            json={"patch": {"phase": "publishing", "unlocked_stage": "publishing"}},
+            headers=headers,
         )
         assert jump.status_code == 403 and "stage_locked" in jump.json()["detail"]
 
         # Advancing before Onboarding Story Basics Box is complete is blocked (422 stage_not_ready)
         adv_fail = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
         assert adv_fail.status_code == 422 and "stage_not_ready" in adv_fail.json()["detail"]
+
+        # Atomic Apply All rollback: if proposal #2 fails, proposal #1 MUST be rolled back!
+        bad_batch = client.post(
+            f"/api/vault/works/{wid}/proposals/apply",
+            json={
+                "proposals": [
+                    {
+                        "kind": "character_sheet",
+                        "title": "Should Roll Back",
+                        "payload": {"name": "Ghost"},
+                    },
+                    {"kind": "character_sheet", "title": "Invalid Missing Name", "payload": {}},
+                ]
+            },
+            headers=headers,
+        )
+        assert bad_batch.status_code == 422
+        assert len(client.get(f"/api/vault/works/{wid}").json()["bundle"]["entries"]) == 0
 
         # 2. Complete Story Basics via Coach Proposal Cards (vision_patch + character_sheet + locale_sheet)!
         raw_reply = (
@@ -224,6 +244,18 @@ def test_gated_writer_lifecycle_swain_draft_cycle_and_coach_pro(
         )
         assert applied.status_code == 200
         assert applied.json()["bundle"]["lifecycle"]["can_advance"] is True
+
+        # ONE Undo reverts ALL 3 applied proposals atomically, and ONE Redo restores them!
+        u_all = client.post("/api/vault/undo", json={}, headers=headers)
+        assert u_all.status_code == 200 and u_all.json()["ok"] is True
+        after_u = client.get(f"/api/vault/works/{wid}").json()["bundle"]
+        assert len(after_u["entries"]) == 0 and after_u["work"]["genre"] == ""
+        r_all = client.post("/api/vault/redo", json={}, headers=headers)
+        assert r_all.status_code == 200 and r_all.json()["ok"] is True
+        assert (
+            client.get(f"/api/vault/works/{wid}").json()["bundle"]["lifecycle"]["can_advance"]
+            is True
+        )
 
         adv_plan = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
         assert adv_plan.status_code == 200
@@ -339,6 +371,14 @@ def test_gated_writer_lifecycle_swain_draft_cycle_and_coach_pro(
         assert ed.status_code == 200
         assert ed.json()["bundle"]["lifecycle"]["current_stage"] == "editing"
         assert ed.json()["bundle"]["lifecycle"]["active_app"] == "editorial"
+        # Stage 5 Editorial MUST NOT auto-pass before a Final Manuscript milestone is explicitly frozen!
+        pub_blocked = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
+        assert pub_blocked.status_code == 422 and "stage_not_ready" in pub_blocked.json()["detail"]
+        client.post(
+            f"/api/vault/works/{wid}/milestones",
+            json={"name": "Final Manuscript for Publishing"},
+            headers=headers,
+        )
         pub = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
         assert pub.status_code == 200
         assert pub.json()["bundle"]["lifecycle"]["current_stage"] == "publishing"

@@ -11,12 +11,9 @@ from typing import Any
 
 from sov_shell.lifecycle import (
     STAGE_INDEX,
-    advance_stage_op,
-    apply_outline_style_op,
     compute_lifecycle,
     ensure_lifecycle_columns,
     normalize_stage,
-    start_next_draft_op,
 )
 from sov_shell.vault_schema import (
     DOC_TYPES,
@@ -38,6 +35,7 @@ class UnifiedVault:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._batch_ops: list[dict[str, Any]] | None = None
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
@@ -52,7 +50,14 @@ class UnifiedVault:
         with self._lock:
             self._conn.close()
 
+    def _commit(self) -> None:
+        if self._batch_ops is None:
+            self._conn.commit()
+
     def _record_undo_ops(self, scope: str, summary: str, ops: list[dict[str, Any]]) -> int:
+        if self._batch_ops is not None:
+            self._batch_ops.extend(ops)
+            return 0
         self._conn.execute("DELETE FROM vault_undo WHERE undone = 1")
         cur = self._conn.execute(
             "INSERT INTO vault_undo (scope, summary, ops_json, created_at) VALUES (?, ?, ?, ?)",
@@ -120,7 +125,7 @@ class UnifiedVault:
                 before,
                 after,
             )
-            self._conn.commit()
+            self._commit()
             return self.get_author_profile()
 
     def list_worlds(self) -> list[dict[str, Any]]:
@@ -147,7 +152,7 @@ class UnifiedVault:
                 None,
                 self._raw_row("worlds", wid),
             )
-            self._conn.commit()
+            self._commit()
             return self._raw_row("worlds", wid) or {}
 
     def list_works(self) -> list[dict[str, Any]]:
@@ -221,16 +226,16 @@ class UnifiedVault:
                 None,
                 self._raw_row("works", wid),
             )
-            self._conn.commit()
+            self._commit()
             return self.get_work_bundle(wid)
 
-    def update_work(self, work_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+    def update_work(
+        self, work_id: str, patch: dict[str, Any], *, allow_lifecycle_fields: bool = False
+    ) -> dict[str, Any]:
         allowed = {
             "title",
             "subtitle",
             "phase",
-            "unlocked_stage",
-            "draft_number",
             "outline_style",
             "doc_type",
             "world_id",
@@ -250,21 +255,21 @@ class UnifiedVault:
             "pinned_ending",
             "prose_mode",
         }
+        if allow_lifecycle_fields:
+            allowed |= {"unlocked_stage", "draft_number"}
         with self._lock:
             before = self._raw_row("works", work_id)
             if not before:
                 raise KeyError(f"work_not_found:{work_id}")
             updates: dict[str, Any] = {k: v for k, v in patch.items() if k in allowed}
-            if "authors" in patch and isinstance(patch["authors"], list):
-                updates["authors_json"] = json.dumps(
-                    [str(a).strip() for a in patch["authors"] if str(a).strip()]
-                )
-            if "mice" in patch and isinstance(patch["mice"], list):
-                updates["mice_json"] = json.dumps(
-                    [str(m).strip() for m in patch["mice"] if str(m).strip()]
-                )
-            if "emotional_arc" in patch and isinstance(patch["emotional_arc"], dict):
-                updates["emotional_arc_json"] = json.dumps(patch["emotional_arc"])
+            if "unlocked_stage" in updates:
+                updates["unlocked_stage"] = normalize_stage(str(updates["unlocked_stage"]))
+            for key, kind in (("authors", list), ("mice", list), ("emotional_arc", dict)):
+                if isinstance(patch.get(key), kind):
+                    val = patch[key]
+                    updates[f"{key}_json"] = json.dumps(
+                        [str(x).strip() for x in val if str(x).strip()] if kind is list else val
+                    )
             if "phase" in updates:
                 target_st = normalize_stage(str(updates["phase"]))
                 unlocked_st = normalize_stage(
@@ -291,7 +296,7 @@ class UnifiedVault:
                     before,
                     self._raw_row("works", work_id),
                 )
-                self._conn.commit()
+                self._commit()
             return self.get_work_bundle(work_id)
 
     def add_section(
@@ -348,7 +353,7 @@ class UnifiedVault:
                 None,
                 self._raw_row("sections", sid),
             )
-            self._conn.commit()
+            self._commit()
             return (
                 decode_row(
                     self._conn.execute("SELECT * FROM sections WHERE id=?", (sid,)).fetchone()
@@ -393,7 +398,7 @@ class UnifiedVault:
                     before,
                     self._raw_row("sections", section_id),
                 )
-                self._conn.commit()
+                self._commit()
             return (
                 decode_row(
                     self._conn.execute(
@@ -441,7 +446,7 @@ class UnifiedVault:
                     },
                 ],
             )
-            self._conn.commit()
+            self._commit()
             return {"archived_section_id": section_id, "scrapbook_id": scrap_id}
 
     def add_world_entry(
@@ -484,7 +489,7 @@ class UnifiedVault:
                 None,
                 self._raw_row("world_entries", eid),
             )
-            self._conn.commit()
+            self._commit()
             return (
                 decode_row(
                     self._conn.execute("SELECT * FROM world_entries WHERE id=?", (eid,)).fetchone()
@@ -530,7 +535,7 @@ class UnifiedVault:
                     },
                 ],
             )
-            self._conn.commit()
+            self._commit()
             return {"archived_entry_id": entry_id, "scrapbook_id": scrap_id}
 
     def add_scrapbook_item(
@@ -558,7 +563,7 @@ class UnifiedVault:
                     ts,
                 ),
             )
-            self._conn.commit()
+            self._commit()
             return self._raw_row("scrapbook_items", sid) or {}
 
     def save_milestone(self, work_id: str, *, name: str, note: str = "") -> dict[str, Any]:
@@ -610,7 +615,7 @@ class UnifiedVault:
                     },
                 ],
             )
-            self._conn.commit()
+            self._commit()
             return {
                 "id": mid,
                 "work_id": work_id,
@@ -652,7 +657,7 @@ class UnifiedVault:
             self._conn.execute("UPDATE sections SET archived=1 WHERE work_id=?", (work_id,))
             for s in snap["sections"]:
                 self._apply_raw("sections", s["id"], {**s, "archived": 0})
-            self._conn.commit()
+            self._commit()
             return self.get_work_bundle(work_id)
 
     def undo(self) -> dict[str, Any]:
@@ -747,16 +752,3 @@ class UnifiedVault:
                 "undo_available": undo_cnt,
                 "redo_available": redo_cnt,
             }
-
-    def apply_outline_style(
-        self, work_id: str, style_key: str, *, seed_beats: bool = True
-    ) -> dict[str, Any]:
-        return apply_outline_style_op(self, work_id, style_key, seed_beats=seed_beats)
-
-    def advance_stage(self, work_id: str) -> dict[str, Any]:
-        return advance_stage_op(self, work_id)
-
-    def start_next_draft(
-        self, work_id: str, *, return_to: str = "planning", note: str = ""
-    ) -> dict[str, Any]:
-        return start_next_draft_op(self, work_id, return_to=return_to, note=note)

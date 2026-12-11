@@ -13,6 +13,8 @@ from typing import Any
 
 from sov_expert.state import StateStore
 
+from sov_shell.lifecycle import apply_outline_style_op, atomic_batch
+
 _PROPOSAL_FENCE_RE = re.compile(r"```codex-proposals\s*(\[[\s\S]*?\])\s*```", re.IGNORECASE)
 _VALID_KINDS = frozenset(
     {
@@ -238,39 +240,49 @@ def _apply_outline_beat(vault: Any, work_id: str, payload: dict[str, Any]) -> No
     )
 
 
-def _apply_vision_patch(vault: Any, work_id: str, payload: dict[str, Any]) -> None:
-    patch = {k: v for k, v in payload.items() if k in _VISION_KEYS and v not in (None, "")}
-    if patch:
-        vault.update_work(work_id, patch)
-
-
-def _apply_swain_backfill(vault: Any, _work_id: str, payload: dict[str, Any]) -> None:
-    sec_id = str(payload.get("section_id") or "").strip()
-    sw = payload.get("swain") if isinstance(payload.get("swain"), dict) else None
-    if not sec_id or not sw:
+def _apply_swain_backfill(vault: Any, payload: dict[str, Any]) -> None:
+    sec_id, sw = str(payload.get("section_id") or "").strip(), payload.get("swain")
+    if not sec_id or not isinstance(sw, dict):
         raise ValueError("swain_backfill_requires_section_and_swain")
     vault.update_section(sec_id, {"swain": sw})
 
 
-def _apply_outline_style(vault: Any, work_id: str, payload: dict[str, Any]) -> None:
-    style = str(payload.get("style") or payload.get("outline_style") or "").strip()
-    vault.apply_outline_style(work_id, style, seed_beats=bool(payload.get("seed_beats", True)))
-
-
 def apply_coach_proposal(vault: Any, work_id: str, proposal: dict[str, Any]) -> dict[str, Any]:
     """Atomically apply one author-approved Story Coach Proposal Card into the Unified Vault."""
-    kind = str(proposal.get("kind") or "").strip()
-    payload = proposal.get("payload")
+    kind, payload = str(proposal.get("kind") or "").strip(), proposal.get("payload")
     if kind not in _VALID_KINDS or not isinstance(payload, dict):
         raise ValueError(f"invalid_proposal:{kind}")
     world_id = str(vault.get_work_bundle(work_id)["work"]["world_id"])
     handlers: dict[str, Any] = {
-        "vision_patch": lambda: _apply_vision_patch(vault, work_id, payload),
-        "outline_style": lambda: _apply_outline_style(vault, work_id, payload),
+        "vision_patch": lambda: vault.update_work(
+            work_id, {k: v for k, v in payload.items() if k in _VISION_KEYS and v not in (None, "")}
+        ),
+        "outline_style": lambda: apply_outline_style_op(
+            vault,
+            work_id,
+            str(payload.get("style") or payload.get("outline_style") or "").strip(),
+            seed_beats=bool(payload.get("seed_beats", True)),
+        ),
         "character_sheet": lambda: _apply_bible_entry(vault, world_id, kind, payload),
         "locale_sheet": lambda: _apply_bible_entry(vault, world_id, kind, payload),
         "outline_beat": lambda: _apply_outline_beat(vault, work_id, payload),
-        "swain_backfill": lambda: _apply_swain_backfill(vault, work_id, payload),
+        "swain_backfill": lambda: _apply_swain_backfill(vault, payload),
     }
     handlers[kind]()
+    return vault.get_work_bundle(work_id)
+
+
+def apply_coach_proposals_atomic(
+    vault: Any, work_id: str, proposals: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Apply 1..N approved Story Coach proposals in one SQLite transaction and one Undo entry."""
+    items = proposals[:8]
+    summary = (
+        f"Applied {len(items)} Story Coach proposals"
+        if len(items) > 1
+        else f"Applied proposal: {items[0].get('title', items[0].get('kind', 'update'))}"
+    )
+    with atomic_batch(vault, f"work:{work_id}", summary):
+        for prop in items:
+            apply_coach_proposal(vault, work_id, prop)
     return vault.get_work_bundle(work_id)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 STAGES = ("prewriting", "planning", "drafting", "revising", "editing", "publishing")
@@ -453,11 +455,7 @@ def _stage_checklist(
             {
                 "id": "final_ms",
                 "label": "Final Manuscript milestone saved",
-                "ok": any(
-                    "final" in str(m.get("name", "")).lower()
-                    or "editing" in str(m.get("name", "")).lower()
-                    for m in milestones
-                ),
+                "ok": any("final" in str(m.get("name", "")).lower() for m in milestones),
             },
         ]
     return [
@@ -537,22 +535,44 @@ def compute_lifecycle(
     }
 
 
+@contextmanager
+def atomic_batch(vault: Any, scope: str, summary: str) -> Iterator[None]:
+    """Group multiple vault mutations into one SQLite transaction and one atomic Undo step."""
+    with vault._lock:
+        if vault._batch_ops is not None:
+            yield
+            return
+        vault._batch_ops = []
+        try:
+            yield
+            ops = vault._batch_ops
+            vault._batch_ops = None
+            if ops:
+                vault._record_undo_ops(scope, summary, ops)
+            vault._conn.commit()
+        except Exception:
+            vault._batch_ops = None
+            vault._conn.rollback()
+            raise
+
+
 def apply_outline_style_op(
     vault: Any, work_id: str, style_key: str, *, seed_beats: bool = True
 ) -> dict[str, Any]:
     if style_key not in OUTLINE_STYLES:
         raise ValueError(f"unknown_outline_style:{style_key}")
-    bundle = vault.update_work(work_id, {"outline_style": style_key})
-    if seed_beats and not bundle["sections"]:
-        for act, chap, btype, title, goal in OUTLINE_STYLES[style_key]["starter_beats"]:
-            vault.add_section(
-                work_id,
-                title=title,
-                beat_goal=goal,
-                act_title=act,
-                chapter_title=chap,
-                beat_type=btype,
-            )
+    with atomic_batch(vault, f"work:{work_id}", f"Applied outline '{style_key}'"):
+        bundle = vault.update_work(work_id, {"outline_style": style_key})
+        if seed_beats and not bundle["sections"]:
+            for act, chap, btype, title, goal in OUTLINE_STYLES[style_key]["starter_beats"]:
+                vault.add_section(
+                    work_id,
+                    title=title,
+                    beat_goal=goal,
+                    act_title=act,
+                    chapter_title=chap,
+                    beat_type=btype,
+                )
     return vault.get_work_bundle(work_id)
 
 
@@ -565,25 +585,32 @@ def advance_stage_op(vault: Any, work_id: str) -> dict[str, Any]:
     cur = lc["current_stage"]
     nxt = lc["next_stage"]
     dnum = int(lc["draft_number"])
-    if cur == "drafting" and nxt == "revising":
-        vault.save_milestone(
+    with atomic_batch(vault, f"work:{work_id}", f"Advanced stage {cur} -> {nxt}"):
+        if cur == "drafting" and nxt == "revising":
+            vault.save_milestone(
+                work_id,
+                name=f"Draft {dnum} — First Complete Pass",
+                note="Frozen on advance to Revising",
+            )
+        elif cur == "revising" and nxt == "editing":
+            vault.save_milestone(
+                work_id,
+                name=f"Draft {dnum} — Manuscript for Editing",
+                note="Handed off from Infinite Codex to Editorial",
+            )
+        elif cur == "editing" and nxt == "publishing":
+            vault.save_milestone(
+                work_id,
+                name=f"Final Manuscript (Draft {dnum})",
+                note="Frozen on advance to Publishing",
+            )
+        unlocked = lc["unlocked_stage"]
+        new_unlocked = nxt if STAGE_INDEX[nxt] > STAGE_INDEX[unlocked] else unlocked
+        return vault.update_work(
             work_id,
-            name=f"Draft {dnum} — First Complete Pass",
-            note="Frozen on advance to Revising",
+            {"phase": nxt, "unlocked_stage": new_unlocked},
+            allow_lifecycle_fields=True,
         )
-    elif cur == "revising" and nxt == "editing":
-        vault.save_milestone(
-            work_id,
-            name=f"Draft {dnum} — Manuscript for Editing",
-            note="Handed off from Infinite Codex to Editorial",
-        )
-    elif cur == "editing" and nxt == "publishing":
-        vault.save_milestone(
-            work_id, name=f"Final Manuscript (Draft {dnum})", note="Frozen on advance to Publishing"
-        )
-    unlocked = lc["unlocked_stage"]
-    new_unlocked = nxt if STAGE_INDEX[nxt] > STAGE_INDEX[unlocked] else unlocked
-    return vault.update_work(work_id, {"phase": nxt, "unlocked_stage": new_unlocked})
 
 
 def start_next_draft_op(
@@ -594,15 +621,19 @@ def start_next_draft_op(
         raise ValueError("invalid_draft_return_stage")
     bundle = vault.get_work_bundle(work_id)
     dnum = int(bundle["work"].get("draft_number") or 1)
-    vault.save_milestone(
-        work_id, name=f"Draft {dnum} Archive", note=note or "Saved before starting next draft cycle"
-    )
     nxt_num = dnum + 1
-    return vault.update_work(
-        work_id,
-        {
-            "draft_number": nxt_num,
-            "active_draft_name": f"Draft {nxt_num}",
-            "phase": target,
-        },
-    )
+    with atomic_batch(vault, f"work:{work_id}", f"Started Draft {nxt_num}"):
+        vault.save_milestone(
+            work_id,
+            name=f"Draft {dnum} Archive",
+            note=note or "Saved before starting next draft cycle",
+        )
+        return vault.update_work(
+            work_id,
+            {
+                "draft_number": nxt_num,
+                "active_draft_name": f"Draft {nxt_num}",
+                "phase": target,
+            },
+            allow_lifecycle_fields=True,
+        )
