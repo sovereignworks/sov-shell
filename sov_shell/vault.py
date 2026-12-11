@@ -9,9 +9,17 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from sov_shell.lifecycle import (
+    STAGE_INDEX,
+    advance_stage_op,
+    apply_outline_style_op,
+    compute_lifecycle,
+    ensure_lifecycle_columns,
+    normalize_stage,
+    start_next_draft_op,
+)
 from sov_shell.vault_schema import (
     DOC_TYPES,
-    PHASES,
     SCHEMA_SQL,
     TRUTH_MODES,
     compute_diagnostics,
@@ -38,6 +46,7 @@ class UnifiedVault:
         self._conn.commit()
         with self._lock:
             seed_vault_if_empty(self._conn)
+            ensure_lifecycle_columns(self._conn)
 
     def close(self) -> None:
         with self._lock:
@@ -191,7 +200,7 @@ class UnifiedVault:
                 dtype
             ]
             self._conn.execute(
-                "INSERT INTO works (id, doc_type, phase, title, authors_json, world_id, premise, target_words, created_at, updated_at) VALUES (?, ?, 'concept', ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO works (id, doc_type, phase, unlocked_stage, draft_number, title, authors_json, world_id, premise, target_words, created_at, updated_at) VALUES (?, ?, 'prewriting', 'prewriting', 1, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     wid,
                     dtype,
@@ -220,6 +229,9 @@ class UnifiedVault:
             "title",
             "subtitle",
             "phase",
+            "unlocked_stage",
+            "draft_number",
+            "outline_style",
             "doc_type",
             "world_id",
             "premise",
@@ -234,6 +246,9 @@ class UnifiedVault:
             "series_number",
             "cover_project_id",
             "active_draft_name",
+            "genre",
+            "pinned_ending",
+            "prose_mode",
         }
         with self._lock:
             before = self._raw_row("works", work_id)
@@ -244,8 +259,24 @@ class UnifiedVault:
                 updates["authors_json"] = json.dumps(
                     [str(a).strip() for a in patch["authors"] if str(a).strip()]
                 )
-            if "phase" in updates and updates["phase"] not in PHASES:
-                raise ValueError("invalid_phase")
+            if "mice" in patch and isinstance(patch["mice"], list):
+                updates["mice_json"] = json.dumps(
+                    [str(m).strip() for m in patch["mice"] if str(m).strip()]
+                )
+            if "emotional_arc" in patch and isinstance(patch["emotional_arc"], dict):
+                updates["emotional_arc_json"] = json.dumps(patch["emotional_arc"])
+            if "phase" in updates:
+                target_st = normalize_stage(str(updates["phase"]))
+                unlocked_st = normalize_stage(
+                    str(
+                        updates.get("unlocked_stage")
+                        or before.get("unlocked_stage")
+                        or before["phase"]
+                    )
+                )
+                if STAGE_INDEX[target_st] > STAGE_INDEX[unlocked_st]:
+                    raise PermissionError(f"stage_locked:{target_st}")
+                updates["phase"] = target_st
             if updates:
                 updates["updated_at"] = now_iso()
                 assigns = ", ".join(f"{k}=?" for k in updates)
@@ -273,6 +304,10 @@ class UnifiedVault:
         location: str = "",
         timeline_date: str = "",
         prose: str = "",
+        act_title: str = "Act I",
+        chapter_title: str = "Chapter 1",
+        beat_type: str = "scene",
+        swain: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         sid, ts = f"sec_{uuid.uuid4().hex[:8]}", now_iso()
         with self._lock:
@@ -285,7 +320,7 @@ class UnifiedVault:
                 ).fetchone()[0]
             )
             self._conn.execute(
-                "INSERT INTO sections (id, work_id, position, title, beat_goal, pov, location, timeline_date, prose, word_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO sections (id, work_id, position, title, beat_goal, pov, location, timeline_date, prose, word_count, act_title, chapter_title, beat_type, swain_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     sid,
                     work_id,
@@ -297,6 +332,10 @@ class UnifiedVault:
                     timeline_date.strip(),
                     prose,
                     count_words(prose),
+                    act_title.strip() or "Act I",
+                    chapter_title.strip() or "Chapter 1",
+                    beat_type.strip() or "scene",
+                    json.dumps(swain or {}),
                     ts,
                     ts,
                 ),
@@ -310,7 +349,12 @@ class UnifiedVault:
                 self._raw_row("sections", sid),
             )
             self._conn.commit()
-            return self._raw_row("sections", sid) or {}
+            return (
+                decode_row(
+                    self._conn.execute("SELECT * FROM sections WHERE id=?", (sid,)).fetchone()
+                )
+                or {}
+            )
 
     def update_section(self, section_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         allowed = {
@@ -322,6 +366,9 @@ class UnifiedVault:
             "prose",
             "status",
             "position",
+            "act_title",
+            "chapter_title",
+            "beat_type",
         }
         with self._lock:
             before = self._raw_row("sections", section_id)
@@ -330,6 +377,8 @@ class UnifiedVault:
             updates = {k: v for k, v in patch.items() if k in allowed}
             if "prose" in updates:
                 updates["word_count"] = count_words(str(updates["prose"]))
+            if "swain" in patch and isinstance(patch["swain"], dict):
+                updates["swain_json"] = json.dumps(patch["swain"])
             if updates:
                 updates["updated_at"] = now_iso()
                 assigns = ", ".join(f"{k}=?" for k in updates)
@@ -345,7 +394,14 @@ class UnifiedVault:
                     self._raw_row("sections", section_id),
                 )
                 self._conn.commit()
-            return self._raw_row("sections", section_id) or {}
+            return (
+                decode_row(
+                    self._conn.execute(
+                        "SELECT * FROM sections WHERE id=?", (section_id,)
+                    ).fetchone()
+                )
+                or {}
+            )
 
     def archive_section_to_scrapbook(self, section_id: str) -> dict[str, Any]:
         with self._lock:
@@ -633,11 +689,15 @@ class UnifiedVault:
             if not work:
                 raise KeyError(f"work_not_found:{work_id}")
             sections = [
-                dict(r)
-                for r in self._conn.execute(
-                    "SELECT * FROM sections WHERE work_id=? AND archived=0 ORDER BY position, created_at",
-                    (work_id,),
-                ).fetchall()
+                s
+                for s in (
+                    decode_row(r)
+                    for r in self._conn.execute(
+                        "SELECT * FROM sections WHERE work_id=? AND archived=0 ORDER BY position, created_at",
+                        (work_id,),
+                    ).fetchall()
+                )
+                if s is not None
             ]
             world = self._raw_row("worlds", work["world_id"]) if work.get("world_id") else None
             entries = [
@@ -674,6 +734,7 @@ class UnifiedVault:
             redo_cnt = int(
                 self._conn.execute("SELECT COUNT(*) FROM vault_undo WHERE undone=1").fetchone()[0]
             )
+            diags = compute_diagnostics(work, sections, entries)
             return {
                 "work": work,
                 "world": world,
@@ -681,7 +742,21 @@ class UnifiedVault:
                 "entries": entries,
                 "milestones": milestones,
                 "scrapbook": scrapbook,
-                "diagnostics": compute_diagnostics(work, sections, entries),
+                "diagnostics": diags,
+                "lifecycle": compute_lifecycle(work, sections, entries, milestones, diags),
                 "undo_available": undo_cnt,
                 "redo_available": redo_cnt,
             }
+
+    def apply_outline_style(
+        self, work_id: str, style_key: str, *, seed_beats: bool = True
+    ) -> dict[str, Any]:
+        return apply_outline_style_op(self, work_id, style_key, seed_beats=seed_beats)
+
+    def advance_stage(self, work_id: str) -> dict[str, Any]:
+        return advance_stage_op(self, work_id)
+
+    def start_next_draft(
+        self, work_id: str, *, return_to: str = "planning", note: str = ""
+    ) -> dict[str, Any]:
+        return start_next_draft_op(self, work_id, return_to=return_to, note=note)

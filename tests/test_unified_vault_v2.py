@@ -162,3 +162,197 @@ def test_unified_vault_book_cover_binding_milestones_and_undo(
         assert not any(w["id"] == wid for w in client.get("/api/vault/home").json()["works"])
     finally:
         app.state.host.close()
+
+
+def test_gated_writer_lifecycle_swain_draft_cycle_and_coach_pro(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sov_shell.coach import build_story_coach_prompt, parse_coach_proposals
+
+    monkeypatch.delenv("SOV_SHELL_PACK_DIRS", raising=False)
+    monkeypatch.delenv("SOV_SHELL_EXTRA_PACKS", raising=False)
+    monkeypatch.delenv("SOV_COACH_AGENT_URL", raising=False)
+    monkeypatch.delenv("SOV_COACH_AGENT_TOKEN_FILE", raising=False)
+    app = create_app(data_dir=tmp_path / "lc_data", allowed_hosts=["testserver"])
+    try:
+        client = TestClient(app, base_url="http://testserver")
+        assert client.get("/").status_code == 200
+        headers = {"X-Sov-Shell-Token": app.state.csrf_token}
+
+        # 1. New work starts in Prewriting Onboarding Box with Planning/Drafting strictly locked
+        cr = client.post(
+            "/api/vault/works",
+            json={"title": "Harbor Ghosts", "doc_type": "novella", "target_words": 28000},
+            headers=headers,
+        )
+        assert cr.status_code == 200
+        b = cr.json()["bundle"]
+        wid = b["work"]["id"]
+        assert b["lifecycle"]["current_stage"] == "prewriting"
+        assert b["lifecycle"]["unlocked_stage"] == "prewriting"
+        assert b["lifecycle"]["active_app"] == "codex"
+
+        # Jumping ahead to Drafting is blocked (403 stage_locked)
+        jump = client.patch(
+            f"/api/vault/works/{wid}", json={"patch": {"phase": "drafting"}}, headers=headers
+        )
+        assert jump.status_code == 403 and "stage_locked" in jump.json()["detail"]
+
+        # Advancing before Onboarding Story Basics Box is complete is blocked (422 stage_not_ready)
+        adv_fail = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
+        assert adv_fail.status_code == 422 and "stage_not_ready" in adv_fail.json()["detail"]
+
+        # 2. Complete Story Basics via Coach Proposal Cards (vision_patch + character_sheet + locale_sheet)!
+        raw_reply = (
+            "### Great spark!\nLet's lock your basics below:\n"
+            "```codex-proposals\n"
+            '[{"kind":"vision_patch","title":"Set Genre & Basics","summary":"Historical Mystery novella","payload":{'
+            '"genre":"Historical Mystery","premise":"A 1923 Buffalo watchman uncovers a smuggled ledger.",'
+            '"logline":"When a dockside ledger vanishes, a lone watchman must expose the syndicate before dawn.",'
+            '"universal_truth":"Silence protects the guilty.","outline_style":"seven_point",'
+            '"pinned_ending":"He hands the ledger to the federal inspector at dawn."}},'
+            '{"kind":"character_sheet","title":"Add Arthur Vance","summary":"Night watchman","payload":{"name":"Arthur Vance","summary":"Scarred dock watchman"}},'
+            '{"kind":"locale_sheet","title":"Add Buffalo Grain Elevators","summary":"1923 pier","payload":{"name":"Buffalo Grain Elevators","truth_mode":"real_fact","timeline_date":"1923","summary":"Concrete silos on the canal"}}]\n'
+            "```"
+        )
+        clean_md, props = parse_coach_proposals(raw_reply)
+        assert "codex-proposals" not in clean_md and len(props) == 3
+        applied = client.post(
+            f"/api/vault/works/{wid}/proposals/apply",
+            json={"proposals": props},
+            headers=headers,
+        )
+        assert applied.status_code == 200
+        assert applied.json()["bundle"]["lifecycle"]["can_advance"] is True
+
+        adv_plan = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
+        assert adv_plan.status_code == 200
+        assert adv_plan.json()["bundle"]["lifecycle"]["current_stage"] == "planning"
+
+        # 3. Apply Ken's Swain Scene & Sequel outline -> seeds 3 beats -> test Swain & Day# lint
+        styled = client.post(
+            f"/api/vault/works/{wid}/outline/apply",
+            json={"style": "swain_scene_sequel", "seed_beats": True},
+            headers=headers,
+        )
+        assert styled.status_code == 200
+        secs = styled.json()["bundle"]["sections"]
+        assert len(secs) == 3
+        assert secs[0]["beat_type"] == "scene" and secs[1]["beat_type"] == "sequel"
+
+        # Set Goal without Disaster on scene 0 + regress day_number on scene 1 -> diagnostics fire!
+        client.patch(
+            f"/api/vault/sections/{secs[0]['id']}",
+            json={
+                "patch": {
+                    "swain": {"goal": "Find ledger", "conflict": "Locked door", "day_number": "3"}
+                }
+            },
+            headers=headers,
+        )
+        s1_patch = client.patch(
+            f"/api/vault/sections/{secs[1]['id']}",
+            json={"patch": {"swain": {"emotion": "Shock", "day_number": "1"}}},
+            headers=headers,
+        )
+        codes = {d["code"] for d in s1_patch.json()["bundle"]["diagnostics"]}
+        assert "incomplete_scene_card" in codes and "timeline_regression" in codes
+
+        # Fix Swain disaster & day_number -> diagnostics clear!
+        client.patch(
+            f"/api/vault/sections/{secs[0]['id']}",
+            json={
+                "patch": {
+                    "swain": {
+                        "goal": "Find ledger",
+                        "conflict": "Locked door",
+                        "disaster": "Alarm rings",
+                        "day_number": "1",
+                    }
+                }
+            },
+            headers=headers,
+        )
+        client.patch(
+            f"/api/vault/sections/{secs[1]['id']}",
+            json={
+                "patch": {
+                    "swain": {
+                        "emotion": "Shock",
+                        "thought": "Trace ship",
+                        "decision": "Board tug",
+                        "action_to_new_goal": "Slip past pier",
+                        "day_number": "2",
+                    }
+                }
+            },
+            headers=headers,
+        )
+
+        # 4. Advance to Drafting -> write prose -> Advance to Revising (auto-saves Draft 1 milestone)
+        assert (
+            client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers).json()[
+                "bundle"
+            ]["lifecycle"]["current_stage"]
+            == "drafting"
+        )
+        client.patch(
+            f"/api/vault/sections/{secs[0]['id']}",
+            json={
+                "patch": {
+                    "prose": "Arthur stepped onto the wet timber pier as fog rolled off Lake Erie and the grain elevator bell tolled twice across the dark canal."
+                }
+            },
+            headers=headers,
+        )
+        rev = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
+        assert rev.status_code == 200
+        assert rev.json()["bundle"]["lifecycle"]["current_stage"] == "revising"
+        assert len(rev.json()["bundle"]["milestones"]) >= 1
+
+        # Backward stepping to Prewriting is always allowed non-destructively
+        back = client.patch(
+            f"/api/vault/works/{wid}", json={"patch": {"phase": "prewriting"}}, headers=headers
+        )
+        assert (
+            back.status_code == 200
+            and back.json()["bundle"]["lifecycle"]["current_stage"] == "prewriting"
+        )
+        client.patch(
+            f"/api/vault/works/{wid}", json={"patch": {"phase": "revising"}}, headers=headers
+        )
+
+        # 5. Multi-draft cycle inside Infinite Codex (Draft 1 -> Draft 2) -> then Hand Off to Editing -> Publishing
+        nxt_d = client.post(
+            f"/api/vault/works/{wid}/drafts/next",
+            json={"return_to": "planning", "note": "Tighten Act I pacing"},
+            headers=headers,
+        )
+        assert nxt_d.status_code == 200
+        assert nxt_d.json()["bundle"]["lifecycle"]["draft_number"] == 2
+        assert nxt_d.json()["bundle"]["lifecycle"]["current_stage"] == "planning"
+        # Jump back to revising (already unlocked!), then Hand Off to Editing (Stage 5) -> Publishing (Stage 6)
+        client.patch(
+            f"/api/vault/works/{wid}", json={"patch": {"phase": "revising"}}, headers=headers
+        )
+        ed = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
+        assert ed.status_code == 200
+        assert ed.json()["bundle"]["lifecycle"]["current_stage"] == "editing"
+        assert ed.json()["bundle"]["lifecycle"]["active_app"] == "editorial"
+        pub = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
+        assert pub.status_code == 200
+        assert pub.json()["bundle"]["lifecycle"]["current_stage"] == "publishing"
+        assert pub.json()["bundle"]["lifecycle"]["active_app"] == "publishing"
+
+        # 6. Pantser-to-Plotter Story Coach prompt context & fail-closed story-coach-pro lane
+        coach_prompt = build_story_coach_prompt(pub.json()["bundle"], "I only know the ending!")
+        assert "Pantser-to-Plotter" in coach_prompt
+        assert "Arthur Vance" in coach_prompt and "Buffalo Grain Elevators" in coach_prompt
+        pro_denied = client.post(
+            "/api/vault/intent",
+            json={"prompt": "Suggest an outline", "active_work_id": wid, "lane": "story-coach-pro"},
+            headers=headers,
+        )
+        assert pro_denied.status_code == 403
+    finally:
+        app.state.host.close()

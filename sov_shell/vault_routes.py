@@ -8,6 +8,11 @@ from typing import Any
 from fastapi import Cookie, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from sov_shell.coach import (
+    apply_coach_proposal,
+    build_story_coach_prompt,
+    parse_coach_proposals,
+)
 from sov_shell.host import MegaAppHost
 
 
@@ -19,6 +24,7 @@ class IntentReq(BaseModel):
     prompt: str = Field(min_length=1, max_length=8000)
     active_work_id: str | None = None
     lane: str = "qwen-aule-local"
+    history: list[dict[str, str]] = Field(default_factory=list)
 
 
 def _req_str(data: dict[str, Any], key: str, max_len: int = 200) -> str:
@@ -200,6 +206,17 @@ def _match_create_work(host: MegaAppHost, raw: str, low: str) -> dict[str, Any] 
     }
 
 
+def _build_coach_prompt_safe(
+    host: MegaAppHost, work_id: str | None, raw: str, history: list[dict[str, str]]
+) -> str:
+    if not work_id:
+        return raw
+    try:
+        return build_story_coach_prompt(host.vault.get_work_bundle(work_id), raw, history=history)
+    except KeyError:
+        return raw
+
+
 def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
     raw = req.prompt.strip()
     low = raw.lower()
@@ -245,8 +262,18 @@ def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
         }
     if opened := _match_open_work(host, low):
         return opened
-    res = host.handle_prompt(raw, lane=req.lane)
-    return {"ok": True, "reply": res.get("reply") or "Done.", "action": "refresh", "assistant": res}
+    res = host.handle_prompt(
+        _build_coach_prompt_safe(host, req.active_work_id, raw, req.history), lane=req.lane
+    )
+    clean_md, proposals = parse_coach_proposals(str(res.get("reply") or "Done."))
+    return {
+        "ok": True,
+        "reply": clean_md,
+        "proposals": proposals,
+        "model": str(res.get("model") or req.lane),
+        "action": "refresh",
+        "assistant": res,
+    }
 
 
 def _register_vault_crud_routes(
@@ -319,6 +346,10 @@ def _register_vault_crud_routes(
         )
         return {"ok": True, "bundle": bundle, "cover_sync": cover_sync}
 
+
+def _register_vault_section_routes(
+    app: FastAPI, host: MegaAppHost, check_mutation: Any, run_or_http: Any
+) -> None:
     @app.post("/api/vault/works/{work_id}/sections")
     def vault_add_section(
         work_id: str,
@@ -327,6 +358,7 @@ def _register_vault_crud_routes(
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
+        sw = body.get("swain")
         sec = run_or_http(
             lambda: host.vault.add_section(
                 work_id,
@@ -336,6 +368,10 @@ def _register_vault_crud_routes(
                 location=str(body.get("location") or ""),
                 timeline_date=str(body.get("timeline_date") or ""),
                 prose=str(body.get("prose") or ""),
+                act_title=str(body.get("act_title") or "Act I"),
+                chapter_title=str(body.get("chapter_title") or "Chapter 1"),
+                beat_type=str(body.get("beat_type") or "scene"),
+                swain=sw if isinstance(sw, dict) else None,
             )
         )
         return {"ok": True, "section": sec, "bundle": host.vault.get_work_bundle(work_id)}
@@ -516,6 +552,72 @@ def _register_vault_studio_routes(
         check_mutation(sov_shell_session, x_sov_shell_token)
         return host.vault.redo()
 
+    @app.post("/api/vault/works/{work_id}/outline/apply")
+    def vault_apply_outline(
+        work_id: str,
+        body: dict[str, Any],
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_mutation(sov_shell_session, x_sov_shell_token)
+        style = _req_str(body, "style", 64)
+        seed = bool(body.get("seed_beats", True))
+        return {
+            "ok": True,
+            "bundle": run_or_http(
+                lambda: host.vault.apply_outline_style(work_id, style, seed_beats=seed)
+            ),
+        }
+
+    @app.post("/api/vault/works/{work_id}/stage/advance")
+    def vault_advance_stage(
+        work_id: str,
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_mutation(sov_shell_session, x_sov_shell_token)
+        return {"ok": True, "bundle": run_or_http(lambda: host.vault.advance_stage(work_id))}
+
+    @app.post("/api/vault/works/{work_id}/drafts/next")
+    def vault_next_draft(
+        work_id: str,
+        body: dict[str, Any],
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_mutation(sov_shell_session, x_sov_shell_token)
+        ret = str(body.get("return_to") or "planning")
+        note = str(body.get("note") or "")
+        return {
+            "ok": True,
+            "bundle": run_or_http(
+                lambda: host.vault.start_next_draft(work_id, return_to=ret, note=note)
+            ),
+        }
+
+    @app.post("/api/vault/works/{work_id}/proposals/apply")
+    def vault_apply_proposals(
+        work_id: str,
+        body: dict[str, Any],
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_mutation(sov_shell_session, x_sov_shell_token)
+        items = body.get("proposals")
+        if not isinstance(items, list):
+            single = body.get("proposal")
+            items = [single] if isinstance(single, dict) else []
+        if not items:
+            raise HTTPException(status_code=400, detail="missing_proposals")
+
+        def _do_apply() -> dict[str, Any]:
+            bundle: dict[str, Any] = {}
+            for prop in items[:8]:
+                bundle = apply_coach_proposal(host.vault, work_id, prop)
+            return bundle
+
+        return {"ok": True, "bundle": run_or_http(_do_apply)}
+
     @app.post("/api/vault/intent")
     def vault_intent(
         body: IntentReq,
@@ -536,5 +638,6 @@ def register_vault_routes(
 ) -> None:
     """Attach canonical SovereignWorks v2 Unified Vault endpoints onto the FastAPI app."""
     _register_vault_crud_routes(app, host, check_session, check_mutation, run_or_http)
+    _register_vault_section_routes(app, host, check_mutation, run_or_http)
     _register_vault_world_and_history_routes(app, host, check_mutation, run_or_http)
     _register_vault_studio_routes(app, host, check_mutation, run_or_http)

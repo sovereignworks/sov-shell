@@ -18,6 +18,7 @@ from fastapi import Cookie, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict
+from sov_expert.config import SubscriptionDisabledError
 
 from sov_shell.host import MegaAppHost
 from sov_shell.vault_routes import register_vault_routes
@@ -119,7 +120,7 @@ def _check_mutation_auth(
 def _run_or_http(fn: Any) -> Any:
     try:
         return fn()
-    except PermissionError as exc:
+    except (PermissionError, SubscriptionDisabledError) as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
