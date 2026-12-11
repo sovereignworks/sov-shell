@@ -394,5 +394,71 @@ def test_gated_writer_lifecycle_swain_draft_cycle_and_coach_pro(
             headers=headers,
         )
         assert pro_denied.status_code == 403
+
+        # 7. Regression tests for sov-exam confirmed live P1s (restore+undo, concurrent next_draft, coach fail)
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+
+        from sov_shell.coach import run_coach_pro_turn
+        from sov_shell.lifecycle import start_next_draft_op
+
+        w2 = client.post(
+            "/api/vault/works",
+            json={"title": "Restore Test", "doc_type": "novella"},
+            headers=headers,
+        ).json()["bundle"]["work"]["id"]
+        sid = client.post(
+            f"/api/vault/works/{w2}/sections",
+            json={"title": "S1", "prose": "original"},
+            headers=headers,
+        ).json()["section"]["id"]
+        mid = client.post(
+            f"/api/vault/works/{w2}/milestones", json={"name": "Mark"}, headers=headers
+        ).json()["milestone"]["id"]
+        client.patch(
+            f"/api/vault/sections/{sid}", json={"patch": {"prose": "edited"}}, headers=headers
+        )
+        client.post(f"/api/vault/works/{w2}/milestones/{mid}/restore", json={}, headers=headers)
+        b_after_restore = client.get(f"/api/vault/works/{w2}", headers=headers).json()["bundle"]
+        backups = {m["id"] for m in b_after_restore["milestones"] if "Auto-backup" in m["name"]}
+        assert len(backups) == 1
+        assert [s["prose"] for s in b_after_restore["sections"] if s["id"] == sid] == ["original"]
+        undo_res = client.post("/api/vault/undo", json={}, headers=headers).json()
+        assert undo_res["ok"] is True
+        b_after_undo = client.get(f"/api/vault/works/{w2}", headers=headers).json()["bundle"]
+        assert [s["prose"] for s in b_after_undo["sections"] if s["id"] == sid] == ["edited"]
+        assert backups.issubset({m["id"] for m in b_after_undo["milestones"]})
+
+        # Concurrent start_next_draft_op increments cleanly without duplicate archives
+        vault = app.state.host.vault
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(start_next_draft_op, vault, w2, return_to="prewriting")
+            f2 = pool.submit(start_next_draft_op, vault, w2, return_to="prewriting")
+            d_nums = sorted(
+                [f1.result()["work"]["draft_number"], f2.result()["work"]["draft_number"]]
+            )
+        assert d_nums == [2, 3]
+        arch_names = [
+            m["name"] for m in vault.get_work_bundle(w2)["milestones"] if "Archive" in m["name"]
+        ]
+        assert sorted(arch_names) == ["Draft 1 Archive", "Draft 2 Archive"]
+
+        # Story Coach marks failed broker reply ok=False and does not append error as assistant turn
+        tok_file = tmp_path / "coach.tok"
+        tok_file.write_text("tok\n", encoding="utf-8")
+        with patch(
+            "sov_shell.coach._http_json",
+            return_value={"id": "c1", "state": "failed", "error": "boom"},
+        ):
+            fail_out = run_coach_pro_turn(
+                state=app.state.host.state,
+                session_id=app.state.host.session_for(""),
+                lane="story-coach-pro",
+                message="help",
+                agent_url="http://127.0.0.1:9",
+                token_file=str(tok_file),
+            )
+        assert fail_out["tool_result"]["ok"] is False
+        assert fail_out["tool_result"]["state"] == "failed"
     finally:
         app.state.host.close()
