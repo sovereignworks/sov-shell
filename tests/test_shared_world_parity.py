@@ -44,23 +44,26 @@ def _cmd(
 
 
 def test_shared_world_35_command_parity_and_http_lifecycle(tmp_path: Path) -> None:
-    """Assert all 35 Codex commands (including 8 Shared World commands) are wired end-to-end with fail-closed scopes."""
-    assert len(COMMANDS) >= 35
-    assert set(COMMANDS) >= _WORLD_COMMANDS
+    """Assert strict 35-command parity across handlers, tools, policy, and HTTP /api/commands plus fail-closed scopes."""
+    codex_cmds = set(COMMANDS)
+    assert len(codex_cmds) == 35
+    assert codex_cmds >= _WORLD_COMMANDS
 
     client, hdr, host = _boot(tmp_path)
     with client:
-        # 1. Verify full 35-command parity across handlers, pack tools, policy rules, and HTTP /api/commands.
-        tool_names = set(host.pack.tools)
-        policy_names = set(host.pack.policy.rules)
-        api_cmds = {c["name"] for c in client.get("/api/commands").json()["commands"]}
-
-        for cmd in _WORLD_COMMANDS:
-            assert cmd in host.handlers, f"Missing handler for {cmd}"
-            assert cmd in tool_names, f"Missing pack tool for {cmd}"
-            assert cmd in policy_names, f"Missing policy rule for {cmd}"
-            assert cmd in api_cmds, f"Missing /api/commands entry for {cmd}"
-        assert len(set(COMMANDS) & api_cmds) == len(COMMANDS)
+        # 1. Verify strict parity for ALL 35 Codex commands across handlers, pack tools, policy rules, and /api/commands.
+        codex_handlers = {c for c in host.handlers if c.startswith("codex.")}
+        codex_tools = {c for c in host.pack.tools if c.startswith("codex.")}
+        codex_policies = {c for c in host.pack.policy.rules if c.startswith("codex.")}
+        api_codex_cmds = {
+            c["name"]
+            for c in client.get("/api/commands").json()["commands"]
+            if c["name"].startswith("codex.")
+        }
+        assert codex_handlers == codex_cmds
+        assert codex_tools == codex_cmds
+        assert codex_policies == codex_cmds
+        assert api_codex_cmds == codex_cmds
 
         # 2. Create Shared World + Series, verify mismatched world:<id> scope fails closed.
         world = _cmd(
