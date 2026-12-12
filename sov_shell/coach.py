@@ -310,12 +310,10 @@ def apply_coach_proposals_atomic(
     expected_revision: str | None = None,
 ) -> dict[str, Any]:
     """Apply 1..N approved Story Coach proposals in one SQLite transaction and one Undo entry."""
-    items, current_rev = proposals[:8], work_revision(vault.get_work_bundle(work_id))
+    items = proposals[:8]
     revs = ([expected_revision] if expected_revision else []) + [
         str(p["base_revision"]) for p in items if isinstance(p, dict) and p.get("base_revision")
     ]
-    if any(r != current_rev for r in revs):
-        raise ValueError("stale_proposal_revision")
     if any(
         isinstance(p, dict) and p.get("work_id") and str(p["work_id"]) != work_id for p in items
     ):
@@ -326,6 +324,8 @@ def apply_coach_proposals_atomic(
         else f"Applied proposal: {items[0].get('title', items[0].get('kind', 'update'))}"
     )
     with atomic_batch(vault, f"work:{work_id}", summary):
+        if revs and set(revs) != {work_revision(vault.get_work_bundle(work_id))}:
+            raise ValueError("stale_proposal_revision")
         for prop in items:
             apply_coach_proposal(vault, work_id, prop)
     return vault.get_work_bundle(work_id)
