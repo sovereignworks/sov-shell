@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import uuid
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import Cookie, FastAPI, Header
 from pydantic import BaseModel, ConfigDict, Field
 
-from sov_shell.vault_schema import decode_row, now_iso
+from sov_shell.vault_schema import TRUTH_MODES, decode_row, now_iso
 
 if TYPE_CHECKING:
     from sov_shell.agent_native import ShellEventBus
@@ -29,6 +31,122 @@ class SyncFromCodexBody(BaseModel):
     story_id: int = Field(ge=1)
 
 
+def _is_active_entry(row: dict[str, Any] | None) -> bool:
+    return bool(row and not row.get("archived") and (row.get("status") or "active") == "active")
+
+
+def world_undo_conflict(vault: UnifiedVault, ops: list[dict[str, Any]], is_undo: bool) -> bool:
+    """Return True if replaying world_entries ops clashes with newer edits or duplicates an active fact."""
+    w_ops = [o for o in ops if o["table"] == "world_entries"]
+    exp_k, tgt_k = ("after", "before") if is_undo else ("before", "after")
+    expected = {str(o["row_id"]): o[exp_k] for o in (w_ops if is_undo else reversed(w_ops))}
+    target = {str(o["row_id"]): o[tgt_k] for o in (reversed(w_ops) if is_undo else w_ops)}
+    if any(vault._raw_row("world_entries", rid) != exp for rid, exp in expected.items()):
+        return True
+    return any(
+        (cid := str(r["id"])) != rid and (cid not in target or _is_active_entry(target[cid]))
+        for rid, st in target.items()
+        if _is_active_entry(st)
+        for r in vault._conn.execute(
+            "SELECT id FROM world_entries WHERE world_id=? AND archived=0 AND status='active' "
+            "AND lower(entry_type)=lower(?) AND lower(name)=lower(?) AND valid_from=?",
+            (st["world_id"], st["entry_type"], st["name"], st.get("valid_from") or ""),
+        ).fetchall()
+    )
+
+
+def insert_world_entry(
+    vault: UnifiedVault,
+    world_id: str,
+    *,
+    truth_mode: str,
+    entry_type: str,
+    name: str,
+    summary: str = "",
+    timeline_date: str = "",
+    sources: list[str] | None = None,
+    status: str = "active",
+    valid_from: str = "",
+    valid_until: str = "",
+) -> dict[str, Any]:
+    """Insert a world_entry, atomically superseding prior active entries with matching (type, name, valid_from)."""
+    mode, st = (
+        truth_mode if truth_mode in TRUTH_MODES else "fictional_canon",
+        status if status in ("active", "superseded", "rejected") else "active",
+    )
+    et, nm, vf, vu, eid, ts = (
+        entry_type.strip() or "fact",
+        name.strip(),
+        valid_from.strip(),
+        valid_until.strip(),
+        f"ent_{uuid.uuid4().hex[:8]}",
+        now_iso(),
+    )
+    with vault._lock:
+        if not vault._raw_row("worlds", world_id):
+            raise KeyError(f"world_not_found:{world_id}")
+        ops: list[dict[str, Any]] = []
+        if st == "active":
+            for row in vault._conn.execute(
+                "SELECT * FROM world_entries WHERE world_id=? AND archived=0 AND status='active' "
+                "AND lower(entry_type)=lower(?) AND lower(name)=lower(?) AND valid_from=? ORDER BY updated_at DESC",
+                (world_id, et, nm, vf),
+            ).fetchall():
+                before = dict(row)
+                vault._conn.execute(
+                    "UPDATE world_entries SET status='superseded', updated_at=? WHERE id=?",
+                    (ts, before["id"]),
+                )
+                ops.append(
+                    {
+                        "table": "world_entries",
+                        "row_id": before["id"],
+                        "before": before,
+                        "after": vault._raw_row("world_entries", before["id"]),
+                    }
+                )
+        supersedes_id = str(ops[0]["row_id"]) if ops else ""
+        vault._conn.execute(
+            "INSERT INTO world_entries (id, world_id, truth_mode, entry_type, name, summary, timeline_date, sources_json, status, supersedes_id, valid_from, valid_until, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                eid,
+                world_id,
+                mode,
+                et,
+                nm,
+                summary.strip(),
+                timeline_date.strip(),
+                json.dumps([str(s).strip() for s in (sources or []) if str(s).strip()]),
+                st,
+                supersedes_id,
+                vf,
+                vu,
+                ts,
+                ts,
+            ),
+        )
+        ops.append(
+            {
+                "table": "world_entries",
+                "row_id": eid,
+                "before": None,
+                "after": vault._raw_row("world_entries", eid),
+            }
+        )
+        vault._record_undo_ops(
+            f"world:{world_id}",
+            f"{'Superseded' if supersedes_id else 'Added'} {mode} '{nm}'",
+            ops,
+        )
+        vault._commit()
+        return (
+            decode_row(
+                vault._conn.execute("SELECT * FROM world_entries WHERE id=?", (eid,)).fetchone()
+            )
+            or {}
+        )
+
+
 def set_vault_entry_canon_tier(
     vault: UnifiedVault,
     entry_id: str,
@@ -43,11 +161,13 @@ def set_vault_entry_canon_tier(
         before = vault._raw_row("world_entries", entry_id)
         if not before:
             raise KeyError(f"entry_not_found:{entry_id}")
-        ts = now_iso()
-        contrib = contributed_by.strip() or str(before.get("contributed_by") or "")
-        ov_id = overrides_entry_id.strip() or str(before.get("overrides_entry_id") or "")
-        if canon_tier == "primary":
-            ov_id = ""
+        ts, contrib, ov_id = (
+            now_iso(),
+            contributed_by.strip() or str(before.get("contributed_by") or ""),
+            ""
+            if canon_tier == "primary"
+            else (overrides_entry_id.strip() or str(before.get("overrides_entry_id") or "")),
+        )
         vault._conn.execute(
             "UPDATE world_entries SET canon_tier=?, contributed_by=?, overrides_entry_id=?, updated_at=? WHERE id=?",
             (canon_tier, contrib[:120], ov_id[:80], ts, entry_id),
@@ -61,8 +181,14 @@ def set_vault_entry_canon_tier(
             vault._raw_row("world_entries", entry_id),
         )
         vault._commit()
-        row = vault._conn.execute("SELECT * FROM world_entries WHERE id=?", (entry_id,)).fetchone()
-        return decode_row(row) or {}
+        return (
+            decode_row(
+                vault._conn.execute(
+                    "SELECT * FROM world_entries WHERE id=?", (entry_id,)
+                ).fetchone()
+            )
+            or {}
+        )
 
 
 def _section_changed(existing: dict[str, Any], item: dict[str, Any]) -> bool:
@@ -92,26 +218,22 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
     from codex_app.services.changesets import require_active_story
     from sqlalchemy import select
 
-    bundle = host.vault.get_work_bundle(work_id)
-    active_by_id = {str(s["id"]): s for s in bundle.get("sections") or []}
+    active_by_id = {
+        str(s["id"]): s for s in host.vault.get_work_bundle(work_id).get("sections") or []
+    }
     with host.vault._lock:
-        rows = host.vault._conn.execute(
-            "SELECT codex_scene_id, section_id FROM codex_scene_links WHERE story_id=? AND work_id=?",
-            (int(story_id), work_id),
-        ).fetchall()
-    linked = {int(r[0]): str(r[1]) for r in rows}
+        linked = {
+            int(r[0]): str(r[1])
+            for r in host.vault._conn.execute(
+                "SELECT codex_scene_id, section_id FROM codex_scene_links WHERE story_id=? AND work_id=?",
+                (int(story_id), work_id),
+            ).fetchall()
+        }
     with host.codex_sf() as session:
         require_active_story(session, int(story_id), owner_id=host.owner_id, for_update=False)
         acts = {
             a.id: a.title for a in session.scalars(select(Act).where(Act.story_id == int(story_id)))
         }
-        scenes = list(
-            session.scalars(
-                select(Scene)
-                .where(Scene.story_id == int(story_id))
-                .order_by(Scene.act_id.asc(), Scene.position.asc())
-            )
-        )
         pulled = [
             {
                 "codex_scene_id": int(sc.id),
@@ -124,14 +246,17 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
                 "timeline_date": sc.timeline_date or "",
                 "include_in_edition": bool(sc.include_in_edition),
             }
-            for sc in scenes
+            for sc in session.scalars(
+                select(Scene)
+                .where(Scene.story_id == int(story_id))
+                .order_by(Scene.act_id.asc(), Scene.position.asc())
+            )
         ]
 
     updated, created = 0, 0
     for item in pulled:
         sc_id = int(item.pop("codex_scene_id"))
-        sec_id = linked.get(sc_id)
-        if sec_id and sec_id in active_by_id:
+        if (sec_id := linked.get(sc_id)) and sec_id in active_by_id:
             if _section_changed(active_by_id[sec_id], item):
                 host.vault.update_section(sec_id, item)
                 updated += 1

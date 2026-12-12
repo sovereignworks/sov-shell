@@ -332,6 +332,10 @@ def ensure_lifecycle_columns(conn: sqlite3.Connection) -> None:
         ("canon_tier", "TEXT NOT NULL DEFAULT 'primary'"),
         ("contributed_by", "TEXT NOT NULL DEFAULT ''"),
         ("overrides_entry_id", "TEXT NOT NULL DEFAULT ''"),
+        ("status", "TEXT NOT NULL DEFAULT 'active'"),
+        ("supersedes_id", "TEXT NOT NULL DEFAULT ''"),
+        ("valid_from", "TEXT NOT NULL DEFAULT ''"),
+        ("valid_until", "TEXT NOT NULL DEFAULT ''"),
     ):
         if col not in e_cols:
             conn.execute(f"ALTER TABLE world_entries ADD COLUMN {col} {ddl}")
@@ -394,7 +398,7 @@ def _prewriting_checks(work: dict[str, Any], entries: list[dict[str, Any]]) -> l
         {
             "id": "bible",
             "label": "At least 2 Story Bible seeds (characters/locales)",
-            "ok": len(entries) >= 2,
+            "ok": sum(1 for e in entries if (e.get("status") or "active") == "active") >= 2,
         },
         {
             "id": "outline_style",

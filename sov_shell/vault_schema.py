@@ -173,12 +173,13 @@ def compute_diagnostics(
                 "message": "Add a one-sentence logline to anchor your story.",
             }
         )
+    active_entries = [e for e in entries if (e.get("status") or "active") == "active"]
     fact_years = [
         (e["name"], extract_year(e.get("timeline_date", "")))
-        for e in entries
+        for e in active_entries
         if e["truth_mode"] == "real_fact"
     ]
-    for e in entries:
+    for e in active_entries:
         if e["entry_type"] == "claim" and not e.get("sources"):
             diags.append(
                 {
