@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from sov_shell.lifecycle import (
-    STAGE_INDEX,
+    check_phase_unlock,
     compute_lifecycle,
     ensure_lifecycle_columns,
     normalize_stage,
@@ -26,6 +26,12 @@ from sov_shell.vault_schema import (
     seed_vault_if_empty,
 )
 from sov_shell.world_sync import insert_world_entry, world_undo_conflict
+
+
+def _section_word_count(prose: str, swain: dict[str, Any] | None) -> int:
+    sw = swain if isinstance(swain, dict) else {}
+    seq = "" if sw.get("no_sequel") else str(sw.get("sequel_prose") or "")
+    return count_words(prose) + count_words(seq)
 
 
 class UnifiedVault:
@@ -254,6 +260,8 @@ class UnifiedVault:
             "genre",
             "pinned_ending",
             "prose_mode",
+            "writing_mode",
+            "words_per_scene",
         }
         if allow_lifecycle_fields:
             allowed |= {"unlocked_stage", "draft_number"}
@@ -271,17 +279,7 @@ class UnifiedVault:
                         [str(x).strip() for x in val if str(x).strip()] if kind is list else val
                     )
             if "phase" in updates:
-                target_st = normalize_stage(str(updates["phase"]))
-                unlocked_st = normalize_stage(
-                    str(
-                        updates.get("unlocked_stage")
-                        or before.get("unlocked_stage")
-                        or before["phase"]
-                    )
-                )
-                if STAGE_INDEX[target_st] > STAGE_INDEX[unlocked_st]:
-                    raise PermissionError(f"stage_locked:{target_st}")
-                updates["phase"] = target_st
+                updates["phase"] = check_phase_unlock(before, updates)
             if updates:
                 updates["updated_at"] = now_iso()
                 assigns = ", ".join(f"{k}=?" for k in updates)
@@ -310,7 +308,7 @@ class UnifiedVault:
         timeline_date: str = "",
         prose: str = "",
         act_title: str = "Act I",
-        chapter_title: str = "Chapter 1",
+        chapter_title: str = "",
         beat_type: str = "scene",
         swain: dict[str, str] | None = None,
         include_in_edition: bool = True,
@@ -337,9 +335,9 @@ class UnifiedVault:
                     location.strip(),
                     timeline_date.strip(),
                     prose,
-                    count_words(prose),
+                    _section_word_count(prose, swain),
                     act_title.strip() or "Act I",
-                    chapter_title.strip() or "Chapter 1",
+                    chapter_title.strip(),
                     beat_type.strip() or "scene",
                     json.dumps(swain or {}),
                     int(bool(include_in_edition)),
@@ -383,10 +381,13 @@ class UnifiedVault:
             if not before:
                 raise KeyError(f"section_not_found:{section_id}")
             updates = {k: v for k, v in patch.items() if k in allowed}
-            if "prose" in updates:
-                updates["word_count"] = count_words(str(updates["prose"]))
             if "swain" in patch and isinstance(patch["swain"], dict):
-                updates["swain_json"] = json.dumps(patch["swain"])
+                merged_sw = {**json.loads(before.get("swain_json") or "{}"), **patch["swain"]}
+                updates["swain_json"] = json.dumps(merged_sw)
+            if "prose" in updates or "swain_json" in updates:
+                p_txt = str(updates.get("prose", before["prose"]))
+                sw_d = json.loads(updates.get("swain_json") or before.get("swain_json") or "{}")
+                updates["word_count"] = _section_word_count(p_txt, sw_d)
             if updates:
                 updates["updated_at"] = now_iso()
                 assigns = ", ".join(f"{k}=?" for k in updates)

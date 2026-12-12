@@ -107,7 +107,10 @@ def _anachronism_warnings(
     sy = extract_year(section.get("timeline_date", ""))
     if not sy:
         return []
-    blob = f"{section.get('title', '')} {section.get('prose', '')}".lower()
+    raw_sw = section.get("swain")
+    sw = raw_sw if isinstance(raw_sw, dict) else {}
+    seq = "" if sw.get("no_sequel") else str(sw.get("sequel_prose") or "")
+    blob = f"{section.get('title', '')} {section.get('prose', '')} {seq}".lower()
     return [
         {
             "severity": "warning",

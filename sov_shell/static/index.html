@@ -253,11 +253,15 @@
       </div>
     </div>
 
-    <!-- Right: The Story Basics Box (Required Checkboxes + Fields) -->
+    <!-- Right: The Story Basics Box (Plotter Guide vs. Pantser Fast-Start) -->
     <div class="basics-box">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-        <h3 style="margin:0;font-size:15.5px;">Story Basics Box</h3>
-        <span id="obPctLabel" class="small">0%</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <h3 style="margin:0;font-size:15.5px;">Story Setup</h3>
+        <div style="display:flex;gap:4px;align-items:center;">
+          <button id="obModePlotter" class="primary" type="button" style="padding:3px 9px;font-size:11.5px;">Plotter Guide</button>
+          <button id="obModePantser" type="button" style="padding:3px 9px;font-size:11.5px;">Pantser (Just Write)</button>
+          <span id="obPctLabel" class="small" style="margin-left:4px;">0%</span>
+        </div>
       </div>
       <div style="margin-bottom:10px;"><span class="prog-track" style="width:100%;height:8px;"><span id="obProgFill" class="prog-fill" style="width:0%"></span></span></div>
       <div id="obChecklist" style="margin-bottom:14px;"></div>
@@ -266,7 +270,7 @@
         <div class="field"><label>Working Title</label><input id="obTitle" /></div>
         <div class="field"><label>Fiction Format</label>
           <select id="obFormat">
-            <option value="short_story">Short Story (1,500–7,500w)</option>
+            <option value="short_story">Short Story (1,000–7,500w)</option>
             <option value="novelette">Novelette (7,500–17,500w)</option>
             <option value="novella">Novella (17,500–40,000w)</option>
             <option value="novel">Novel (50,000–110,000w)</option>
@@ -275,28 +279,31 @@
         </div>
         <div class="field"><label>Target Words</label><input id="obTarget" type="number" /></div>
         <div class="field"><label>Primary Genre</label>
-          <input id="obGenre" list="genreChoices" placeholder="e.g. Historical Mystery, Epic Fantasy" />
+          <input id="obGenre" list="genreChoices" placeholder="e.g. Historical Mystery, Cold War Naval, Epic Fantasy" />
           <datalist id="genreChoices">
             <option value="Epic Fantasy"></option><option value="Fantasy"></option><option value="Hard Sci-Fi"></option>
-            <option value="Historical Mystery"></option><option value="Mystery / Detective"></option><option value="Thriller"></option>
+            <option value="Historical Mystery"></option><option value="Cold War Naval / Weird"></option><option value="Thriller"></option>
             <option value="Romance"></option><option value="Romantasy"></option><option value="Gothic / Horror"></option>
           </datalist>
         </div>
       </div>
 
-      <div class="field" style="margin-bottom:8px;"><label>Basic Plot / Premise</label><textarea id="obPremise" rows="2" placeholder="What happens in this story?"></textarea></div>
-      <div class="field" style="margin-bottom:8px;"><label>One-Sentence Logline</label><textarea id="obLogline" rows="2" placeholder="When [inciting event], a [protagonist] must [goal] before [stakes]..."></textarea></div>
-      <div class="field" style="margin-bottom:8px;"><label>Deep Meaning / Universal Truth</label><input id="obTruth" placeholder="The human truth the whole story tests..." /></div>
-      <div class="field" style="margin-bottom:8px;"><label>Pinned Ending (Optional Day-1 Target)</label><input id="obEnding" placeholder="Already know how it ends? Pin it here..." /></div>
-      <div class="field" style="margin-bottom:10px;"><label>Outline Style</label><select id="obOutlineStyle"></select></div>
+      <div id="obPlotterFields">
+        <div class="field" style="margin-bottom:8px;"><label>Basic Plot / Premise</label><textarea id="obPremise" rows="2" placeholder="What happens in this story?"></textarea></div>
+        <div class="field" style="margin-bottom:8px;"><label>One-Sentence Logline</label><textarea id="obLogline" rows="2" placeholder="When [inciting event], a [protagonist] must [goal] before [stakes]..."></textarea></div>
+        <div class="field" style="margin-bottom:8px;"><label>Deep Meaning / Universal Truth</label><input id="obTruth" placeholder="The human truth the whole story tests..." /></div>
+        <div class="field" style="margin-bottom:8px;"><label>Pinned Ending (Optional Day-1 Target)</label><input id="obEnding" placeholder="Already know how it ends? Pin it here..." /></div>
+        <div class="field" style="margin-bottom:10px;"><label>Outline Style</label><select id="obOutlineStyle"></select></div>
+      </div>
 
       <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
         <button id="btnObSave" type="button">Save Basics</button>
-        <button id="btnObAddSeed" class="soft" type="button">+ Add Character / Locale Seed</button>
+        <button id="btnObAddSeed" class="soft" type="button">+ Optional Story Bible / Research Note</button>
+        <button id="btnObPantserGo" class="soft" type="button">Skip Setup &amp; Start Writing (Pantser) →</button>
       </div>
       <div id="obSeedsList" class="small muted" style="margin-bottom:12px;"></div>
 
-      <button id="btnObContinue" class="primary" type="button" style="width:100%;padding:10px;" disabled>Complete all required basics to enter The Infinite Codex →</button>
+      <button id="btnObContinue" class="primary" type="button" style="width:100%;padding:10px;" disabled>Complete basics above to enter The Infinite Codex →</button>
     </div>
   </div>
 </section>
@@ -397,42 +404,47 @@
               <button id="btnSaveConcept" class="primary" type="button">Save Vision</button>
             </div>
 
-            <!-- Stage 2 Planning: Outline Style + Ken's 7-Field Swain Card -->
+            <!-- Stage 2 Planning: Outline Style + Pacing Budgets + Unified Scene+Sequel Swain Card -->
             <div id="panePlanning" class="hidden">
               <div class="card">
-                <h2 style="font-family:Georgia,serif;margin:0 0 6px;">Stage 2: Outlining &amp; Planning</h2>
+                <h2 style="font-family:Georgia,serif;margin:0 0 6px;">Stage 2: Outlining &amp; Pacing (Acts → Scenes &amp; Sequels)</h2>
                 <div class="field-grid">
                   <div class="field"><label>Macro Outline Style</label><select id="planStyleSelect"></select></div>
-                  <div class="field" style="align-self:end;"><button id="btnApplyOutlineStyle" class="primary" type="button">Apply Style &amp; Seed Starter Beats</button></div>
+                  <div class="field"><label>Suggested Words / Scene (Genre)</label><input id="planWordsPerScene" type="number" min="200" step="100" /></div>
+                  <div class="field" style="align-self:end;display:flex;gap:6px;flex-wrap:wrap;">
+                    <button id="btnApplyOutlineStyle" class="primary" type="button">Apply Style</button>
+                    <button id="btnSeedSlots" class="soft" type="button">Seed Blank Scenes</button>
+                  </div>
                 </div>
-                <div id="planBudgetRow" class="small muted"></div>
+                <div id="planBudgetRow" class="small muted" style="margin-bottom:8px;"></div>
+                <div id="planActBudgets" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;"></div>
               </div>
 
               <div id="planSwainCard" class="paper">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                  <strong style="font-size:16px;">Ken's Swain Scene &amp; Sequel Card</strong>
-                  <div style="display:flex;gap:6px;">
-                    <select id="swBeatType" style="width:auto;padding:4px 8px;font-size:12px;">
-                      <option value="scene">Scene (Action)</option><option value="sequel">Sequel (Reaction)</option>
-                    </select>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                  <strong style="font-size:16px;">Unified Swain Scene + Sequel Card</strong>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label class="edition-toggle" style="font-size:12px;"><input id="swNoSequel" type="checkbox" /><span>No Sequel (Fast Cut / POV Switch)</span></label>
                     <button id="btnSaveSwain" class="primary" type="button">Save Card</button>
                     <button id="btnCutSwain" class="danger-soft" type="button">Cut</button>
                   </div>
                 </div>
+                <div id="swCausalBanner" class="small muted hidden" style="padding:6px 10px;border-radius:8px;background:var(--surface-2);margin-bottom:10px;"></div>
                 <div class="field-grid">
-                  <div class="field"><label>Title</label><input id="swTitle" /></div>
+                  <div class="field"><label>Scene Title</label><input id="swTitle" /></div>
                   <div class="field"><label>Act / Movement</label><input id="swAct" /></div>
-                  <div class="field"><label>Chapter</label><input id="swChap" /></div>
-                  <div class="field"><label>Beat Goal</label><input id="swGoalSum" /></div>
+                  <div class="field"><label>Beat Summary / Purpose</label><input id="swGoalSum" /></div>
                 </div>
                 <div id="swSceneFields" class="swain-box">
+                  <div class="small" style="font-weight:700;color:var(--accent);margin-bottom:6px;">SCENE HALF (External Action)</div>
                   <div class="field-grid">
                     <div class="field"><label>Goal</label><textarea id="swGoal" rows="2"></textarea></div>
                     <div class="field"><label>Conflict</label><textarea id="swConflict" rows="2"></textarea></div>
                     <div class="field"><label>Disaster / Turn</label><textarea id="swDisaster" rows="2"></textarea></div>
                   </div>
                 </div>
-                <div id="swSequelFields" class="swain-box sequel-box hidden">
+                <div id="swSequelFields" class="swain-box sequel-box">
+                  <div class="small" style="font-weight:700;color:#8a5a00;margin-bottom:6px;">SEQUEL HALF (Internal Reaction → Next Goal)</div>
                   <div class="field-grid">
                     <div class="field"><label>Emotion (Reaction)</label><textarea id="swEmotion" rows="2"></textarea></div>
                     <div class="field"><label>Thought (Dilemma)</label><textarea id="swThought" rows="2"></textarea></div>
@@ -444,19 +456,19 @@
                   <div class="field"><label>POV</label><input id="swPov" /></div>
                   <div class="field"><label>Locale</label><input id="swLoc" /></div>
                   <div class="field"><label>Day #</label><input id="swDay" type="number" /></div>
-                  <div class="field"><label>Timeline Date</label><input id="swDate" placeholder="e.g. 1923-05-14" /></div>
+                  <div class="field"><label>Timeline Date</label><input id="swDate" placeholder="e.g. 1970-10-14" /></div>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;">
                   <label class="edition-toggle"><input id="swIncludeEdition" type="checkbox" checked /><span>Include in Reader Edition (EPUB / KDP Print)</span></label>
-                  <span id="swEditionHint" class="small muted">Included in compiled manuscript</span>
+                  <span id="swEditionHint" class="small muted">Included in compiled manuscript · Chapters assigned later in Stage 5 Editorial</span>
                 </div>
               </div>
             </div>
 
-            <!-- Stage 3 Drafting: Pinned Swain Card + Calm Serif Editor -->
+            <!-- Stage 3 Drafting: Pinned Swain Card + Calm Serif Editor + Auto-Linked Bible/Research Pills -->
             <div id="paneDraft" class="paper hidden">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                <input id="secTitle" style="font-family:Georgia,serif;font-size:20px;font-weight:600;border:none;padding:4px 0;flex:1;min-width:180px;" />
+                <input id="secTitle" style="font-family:Georgia,serif;font-size:20px;font-weight:600;border:none;padding:4px 0;flex:1 1 320px;min-width:260px;" />
                 <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                   <span id="secWords" class="pill ok">0 words</span>
                   <button id="btnBackfillSwain" class="soft" type="button">✦ Backfill Swain</button>
@@ -467,43 +479,75 @@
               </div>
               <div id="pinnedSwainSummary" class="swain-box" style="padding:9px 12px;font-size:12.5px;"></div>
               <textarea id="secProse" class="prose-area" placeholder="Write your scene prose here..."></textarea>
+              <div id="secSequelWrap" style="margin-top:12px;border-top:1px dashed var(--border);padding-top:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <strong style="font-size:12.5px;color:#8a5a00;">Sequel Prose (Reaction &amp; Decision — optional separate half for Stage 5 cliffhanger splits)</strong>
+                  <span id="secSeqHint" class="small muted">Optional</span>
+                </div>
+                <textarea id="secSequelProse" class="prose-area" style="min-height:130px;" placeholder="Write the character's aftermath, dilemma, and decision here (or leave blank if folded into Scene prose above)..."></textarea>
+              </div>
+              <div id="entityLinksBar" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:12px;"></div>
             </div>
 
-            <!-- Stage 4 Revising -->
+            <!-- Stage 4 Revising: Reverse Outline + Continuous Read-Through + Multi-Draft Loop-Back -->
             <div id="paneRevising" class="card hidden">
-              <h2 style="font-family:Georgia,serif;margin:0 0 8px;">Stage 4: Revising (Developmental &amp; Continuity Pass)</h2>
-              <p class="small muted">Resolve warnings below, then either loop back for your next Draft or hand off cleanly to Stage 5 (Editorial Desk).</p>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                <h2 style="font-family:Georgia,serif;margin:0;">Stage 4: Revising (Reverse Outline, Read-Through &amp; Loop-Back)</h2>
+                <div style="display:flex;gap:6px;">
+                  <button id="btnRevModeOutline" class="primary" type="button" style="padding:4px 10px;font-size:12px;">Reverse Outline</button>
+                  <button id="btnRevModeRead" type="button" style="padding:4px 10px;font-size:12px;">Continuous Read-Through</button>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:var(--surface-2);margin-bottom:10px;">
+                <span class="small" style="font-weight:600;">Start Next Draft (auto-freezes milestone) → Loop back to:</span>
+                <button id="btnLoopVision" type="button" style="padding:3px 9px;font-size:12px;">1. Vision</button>
+                <button id="btnLoopPlanning" type="button" style="padding:3px 9px;font-size:12px;">2. Outlining</button>
+                <button id="btnLoopDrafting" type="button" style="padding:3px 9px;font-size:12px;">3. Drafting</button>
+              </div>
               <div id="diagList"></div>
+              <div id="revOutlineWrap" style="margin-top:10px;overflow-x:auto;"></div>
+              <div id="revReadWrap" class="hidden" style="margin-top:10px;font-family:Georgia,serif;font-size:15px;line-height:1.75;max-height:420px;overflow-y:auto;padding:12px;border:1px solid var(--border);border-radius:10px;background:#fff;"></div>
               <div id="styleList" style="margin-top:8px;"></div>
             </div>
 
-            <!-- Story Bible Drawer View -->
+            <!-- Story Bible & Research Binder Drawer View -->
             <div id="paneBible" class="hidden">
               <div class="bound-banner">
-                <span><strong id="worldName">Story Bible &amp; Research Notebook</strong> — shared across works in this world.</span>
-                <div style="display:flex;gap:6px;">
-                  <button id="btnAddEntry" class="primary" type="button">+ Add Entry</button>
+                <span><strong id="worldName">Story Bible &amp; Research Binder</strong> — evolves with your draft &amp; feeds Story Coach automatically.</span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button id="btnCoachResearch" class="soft" type="button">✦ Research with Coach</button>
+                  <button id="btnAddEntry" class="primary" type="button">+ Add Canon / Research</button>
                   <button id="btnCloseBible" type="button">← Back to Stage</button>
                 </div>
               </div>
               <div class="two-col">
-                <div class="card"><h3 style="margin:0 0 10px;">Real Facts &amp; Sources</h3><div id="factsList"></div></div>
-                <div class="card"><h3 style="margin:0 0 10px;">Fictional Canon (Characters &amp; Locales)</h3><div id="canonList"></div></div>
+                <div class="card"><h3 style="margin:0 0 10px;">Research &amp; Reference Binder (Quotes, Facts, Maps, Notes)</h3><div id="factsList"></div></div>
+                <div class="card"><h3 style="margin:0 0 10px;">Fictional Canon (Characters, Locales &amp; Rules)</h3><div id="canonList"></div></div>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- STAGE 5: EDITORIAL DESK -->
+      <!-- STAGE 5: EDITORIAL DESK (CHAPTER BREAKS + LINE EDIT + GALLEY) -->
       <div id="stageEditorialWrap" class="hidden">
         <div class="bound-banner">
-          <span><strong>Stage 5 · Editorial Desk</strong> — Infinite Codex handed off your draft for Line Edit, Copyedit, Style Sheet &amp; Galley Preview.</span>
+          <span><strong>Stage 5 · Editorial Desk</strong> — Assign Chapter Breaks (including cliffhanger splits between Scene &amp; Sequel), review Style Sheet, and freeze Final Manuscript.</span>
           <button id="btnFreezeFinal" class="primary" type="button">Freeze Final Manuscript</button>
+        </div>
+        <div class="card" style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <h3 style="margin:0;">Chapter Breaks &amp; Cliffhanger Grouping</h3>
+            <div style="display:flex;gap:6px;">
+              <button id="btnAutoChapters" type="button" style="padding:4px 10px;font-size:12px;">Auto-Number Chapters</button>
+              <button id="btnSaveChapters" class="primary" type="button" style="padding:4px 10px;font-size:12px;">Save Chapter Breaks</button>
+            </div>
+          </div>
+          <div id="edChapterList"></div>
         </div>
         <div class="two-col">
           <div class="card"><h3>Instant Style Sheet</h3><div id="edStyleList"></div></div>
-          <div class="card"><h3>Galley Reader Preview</h3><div id="edGalley" style="font-family:Georgia,serif;font-size:15px;line-height:1.7;max-height:420px;overflow-y:auto;"></div></div>
+          <div class="card"><h3>Galley Reader Preview (Grouped by Chapter)</h3><div id="edGalley" style="font-family:Georgia,serif;font-size:15px;line-height:1.7;max-height:420px;overflow-y:auto;"></div></div>
         </div>
       </div>
 
@@ -650,9 +694,12 @@ async function flushDirtyProse(force = false) {
   if ((!state.proseDirty && !force) || !state.activeSectionId || !state.bundle) return false;
   const titleEl = document.getElementById("secTitle");
   const proseEl = document.getElementById("secProse");
+  const seqEl = document.getElementById("secSequelProse");
   if (!titleEl || !proseEl) return false;
+  const curSec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
+  const nextSwain = { ...((curSec && curSec.swain) || {}), sequel_prose: seqEl ? seqEl.value : "" };
   const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
-    patch: { title: titleEl.value.trim(), prose: proseEl.value }
+    patch: { title: titleEl.value.trim(), prose: proseEl.value, swain: nextSwain }
   });
   state.bundle = r.bundle;
   setProseDirty(false);
@@ -661,14 +708,19 @@ async function flushDirtyProse(force = false) {
 
 async function flushDirtySwain(force = false) {
   if ((!state.swainDirty && !force) || !state.activeSectionId || !state.bundle) return false;
+  const curSec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
+  const prevSw = (curSec && curSec.swain) || {};
+  const noSeq = Boolean(document.getElementById("swNoSequel")?.checked);
   const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
     patch: {
       title: document.getElementById("swTitle").value.trim(), act_title: document.getElementById("swAct").value.trim(),
-      chapter_title: document.getElementById("swChap").value.trim(), beat_goal: document.getElementById("swGoalSum").value,
-      beat_type: document.getElementById("swBeatType").value, pov: document.getElementById("swPov").value,
-      location: document.getElementById("swLoc").value, timeline_date: document.getElementById("swDate").value.trim(),
+      beat_goal: document.getElementById("swGoalSum").value, beat_type: "scene",
+      pov: document.getElementById("swPov").value, location: document.getElementById("swLoc").value,
+      timeline_date: document.getElementById("swDate").value.trim(),
       include_in_edition: document.getElementById("swIncludeEdition").checked,
       swain: {
+        ...prevSw,
+        no_sequel: noSeq,
         goal: document.getElementById("swGoal").value, conflict: document.getElementById("swConflict").value,
         disaster: document.getElementById("swDisaster").value, emotion: document.getElementById("swEmotion").value,
         thought: document.getElementById("swThought").value, decision: document.getElementById("swDecision").value,
@@ -892,13 +944,13 @@ function showHome() {
   loadHome();
 }
 
-async function openWork(workId) {
+async function openWork(workId, opts = {}) {
   const navSeq = ++state._navSeq;
   const data = await apiGet(`/api/vault/works/${encodeURIComponent(workId)}`);
   if (state._navSeq !== navSeq) return;
   state.bundle = data.bundle;
   state.activeWorkId = workId;
-  state.showBible = false;
+  state.showBible = Boolean(opts.keepBible);
   if (!state.activeSectionId || !data.bundle.sections.some(s => s.id === state.activeSectionId)) {
     state.activeSectionId = data.bundle.sections[0] ? data.bundle.sections[0].id : null;
   }
@@ -929,7 +981,7 @@ function renderActiveView() {
   document.getElementById("draftPill").classList.remove("hidden");
   document.getElementById("viewHome").classList.add("hidden");
 
-  if (lc.unlocked_stage === "prewriting") {
+  if (lc.current_stage === "prewriting" && (lc.unlocked_stage === "prewriting" || (lc.writing_mode === "pantser" && !(b.sections || []).length))) {
     document.getElementById("viewStudioShell").classList.add("hidden");
     document.getElementById("btnToggleRail").classList.add("hidden");
     document.getElementById("viewOnboarding").classList.remove("hidden");
@@ -944,7 +996,11 @@ function renderActiveView() {
 
 function renderOnboarding(b) {
   const w = b.work, lc = b.lifecycle;
-  document.getElementById("obHeading").textContent = `Set Up Basics: ${w.title}`;
+  const isPantser = (lc.writing_mode || w.writing_mode || "plotter") === "pantser";
+  document.getElementById("obModePlotter").classList.toggle("primary", !isPantser);
+  document.getElementById("obModePantser").classList.toggle("primary", isPantser);
+  document.getElementById("obPlotterFields").classList.toggle("hidden", isPantser);
+  document.getElementById("obHeading").textContent = `Set Up Story: ${w.title}`;
   document.getElementById("obPctLabel").textContent = `${lc.active_percent}% complete`;
   document.getElementById("obProgFill").style.width = `${lc.active_percent}%`;
   document.getElementById("obChecklist").innerHTML = (lc.active_checks || []).map(c =>
@@ -963,12 +1019,15 @@ function renderOnboarding(b) {
     `<option value="${esc(k)}" ${w.outline_style === k ? "selected" : ""}>${esc(v.name)}${k === lc.recommended_style ? " (Recommended)" : ""}</option>`
   ).join("");
   const entries = (b.entries || []).filter(e => (e.status || "active") === "active");
-  document.getElementById("obSeedsList").innerHTML = entries.length
-    ? `<strong>Story Bible Seeds (${entries.length}):</strong> ` + entries.map(e => `<span class="pill" style="margin:2px;">${esc(e.name)} (${esc(e.entry_type)})</span>`).join("")
-    : "No Story Bible seeds yet—talk with your Story Coach or click '+ Add Character / Locale Seed'.";
+  const estLine = `Suggested pacing for ${esc(w.genre || w.doc_type || "fiction")}: ~${lc.words_per_scene || 1500} words/scene (~${lc.estimated_scenes || 1} scenes).`;
+  document.getElementById("obSeedsList").innerHTML = (entries.length
+    ? `<strong>Bible &amp; Research Notes (${entries.length}):</strong> ` + entries.map(e => `<span class="pill" style="margin:2px;">${esc(e.name)} (${esc(e.entry_type)})</span>`).join("")
+    : "Story Bible &amp; Research Binder are optional up front—they evolve automatically as you write.") + `<div style="margin-top:4px;">${estLine}</div>`;
   const btnGo = document.getElementById("btnObContinue");
   btnGo.disabled = !lc.can_advance;
-  btnGo.textContent = lc.can_advance ? "Enter The Infinite Codex Workspace →" : "Complete all required basics above to continue →";
+  btnGo.textContent = lc.active_percent >= 100
+    ? "Enter The Infinite Codex Workspace →"
+    : `Enter Workspace (${lc.active_percent}% advisory basics) →`;
   renderChatInto("obChatFeed");
 }
 
@@ -1049,43 +1108,56 @@ function renderWorkspace(b) {
   document.getElementById("stageEditorialWrap").classList.toggle("hidden", st !== "editing");
   document.getElementById("stagePublishingWrap").classList.toggle("hidden", st !== "publishing");
 
-  // Outline Tree (grouped Acts -> Chapters -> Scenes)
+  // Outline Tree (Stages 1-4: pure Acts -> Scenes & Sequels; ZERO premature Chapter headers!)
   const sl = document.getElementById("sectionsList");
+  const budgetByAct = Object.fromEntries((lc.act_budgets || []).map(ab => [ab.act, ab]));
   const acts = [...new Set((b.sections || []).map(s => s.act_title || "Act I"))];
   let seq = 0;
   sl.innerHTML = acts.map(act => {
     const aSecs = (b.sections || []).filter(s => (s.act_title || "Act I") === act);
-    const chaps = [...new Set(aSecs.map(s => s.chapter_title || "Chapter 1"))];
-    return `<div class="act-head"><span>${esc(act)}</span><span>${aSecs.length}</span></div>` + chaps.map(ch =>
-      `<div class="chap-head">${esc(ch)}</div>` + aSecs.filter(s => (s.chapter_title || "Chapter 1") === ch).map(s => {
-        seq += 1;
-        const excluded = s.include_in_edition === 0 || s.include_in_edition === false;
-        return `<div class="list-item ${s.id === state.activeSectionId ? "active" : ""}" data-sid="${esc(s.id)}">
-          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>S${String(seq).padStart(2, "0")}</strong> ${esc(s.title)}</span>
-          <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">${excluded ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Note</span>` : ""}<span class="small muted">${s.word_count}w</span></span>
-        </div>`;
-      }).join("")
-    ).join("");
-  }).join("") || `<div class="small muted">No scenes yet.</div>`;
+    const ab = budgetByAct[act];
+    const actWc = aSecs.reduce((acc, x) => acc + (x.word_count || 0), 0);
+    const metaTxt = ab ? `${ab.percent}% · ${actWc}/${ab.target_words}w` : `${aSecs.length} · ${actWc}w`;
+    return `<div class="act-head"><span>${esc(act)}</span><span style="font-size:10.5px;opacity:.85;">${esc(metaTxt)}</span></div>` + aSecs.map(s => {
+      seq += 1;
+      const excluded = s.include_in_edition === 0 || s.include_in_edition === false;
+      const noSeq = Boolean((s.swain || {}).no_sequel);
+      return `<div class="list-item ${s.id === state.activeSectionId ? "active" : ""}" data-sid="${esc(s.id)}">
+        <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>S${String(seq).padStart(2, "0")}</strong> ${esc(s.title)}</span>
+        <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">${excluded ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Note</span>` : ""}${noSeq ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Cut</span>` : ""}<span class="small muted">${s.word_count}w</span></span>
+      </div>`;
+    }).join("");
+  }).join("") || `<div class="small muted">No scenes yet. Click + Scene to start writing!</div>`;
   sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", async () => {
     await flushDirtyEdits();
     state.activeSectionId = el.dataset.sid; state.showBible = false; renderWorkspace(state.bundle);
   }));
 
-  // Bible mini & full (active entries only; superseded facts remain in Vault history)
+  // Bible & Research Binder mini & full (active entries only; superseded facts remain in Vault history)
   const activeBible = (b.entries || []).filter(e => (e.status || "active") === "active");
-  document.getElementById("bibleMini").textContent = `${activeBible.length} entries (${activeBible.filter(e => e.entry_type === "character").length} chars, ${activeBible.filter(e => e.entry_type === "location").length} locales)`;
-  document.getElementById("worldName").textContent = (b.world && b.world.name) || "Story Bible";
+  const researchCount = activeBible.filter(e => e.truth_mode === "real_fact").length;
+  const canonCount = activeBible.length - researchCount;
+  document.getElementById("bibleMini").textContent = `${canonCount} canon · ${researchCount} research refs`;
+  document.getElementById("worldName").textContent = (b.world && b.world.name) || "Story Bible & Research Binder";
   const renderEntry = e => {
     const tier = e.canon_tier || "primary";
-    const tierPill = tier === "secondary" ? `<span class="pill accent">Secondary (Guest)</span>` : tier === "apocrypha" ? `<span class="pill warn">Apocrypha</span>` : `<span class="pill ok">Primary Canon</span>`;
-    const promoteBtn = tier !== "primary" ? `<button type="button" class="soft" data-promote-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;">Promote</button>` : "";
-    return `<div style="padding:8px 0;border-bottom:1px solid var(--surface-2);display:flex;justify-content:space-between;gap:8px;"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.entry_type)}</span> ${tierPill} ${e.timeline_date ? `<span class="small muted">${esc(e.timeline_date)}</span>` : ""}<div class="small muted" style="margin-top:3px;">${esc(e.summary)}</div>${e.contributed_by ? `<div class="small muted" style="font-size:11px;">Contributed by ${esc(e.contributed_by)}</div>` : ""}</div><div style="display:flex;gap:4px;align-self:start;">${promoteBtn}<button type="button" data-cut-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;">Archive</button></div></div>`;
+    const tierPill = e.truth_mode === "real_fact"
+      ? `<span class="pill ok">Verified Ref</span>`
+      : (tier === "secondary" ? `<span class="pill accent">Secondary (Guest)</span>` : tier === "apocrypha" ? `<span class="pill warn">Apocrypha</span>` : `<span class="pill ok">Primary Canon</span>`);
+    const promoteBtn = e.truth_mode !== "real_fact" && tier !== "primary" ? `<button type="button" class="soft" data-promote-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;">Promote</button>` : "";
+    const srcs = (e.sources || []).map(s => {
+      const safe = String(s || "").trim();
+      if (/^https?:\/\//i.test(safe)) return `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer" class="small" style="display:inline-block;margin-right:6px;">🔗 ${esc(safe.slice(0, 48))}</a>`;
+      return `<span class="pill" style="font-size:10.5px;margin-right:4px;">📚 ${esc(safe)}</span>`;
+    }).join("");
+    const imgSrc = (e.sources || []).find(s => /^data:image\/|\.(png|jpg|jpeg|webp|svg)(\?.*)?$/i.test(String(s || "")));
+    const imgHtml = imgSrc ? `<img src="${esc(imgSrc)}" alt="${esc(e.name)}" style="max-width:180px;max-height:110px;border-radius:6px;margin-top:6px;border:1px solid var(--border);display:block;" />` : "";
+    return `<div style="padding:8px 0;border-bottom:1px solid var(--surface-2);display:flex;justify-content:space-between;gap:8px;"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.entry_type)}</span> ${tierPill} ${e.timeline_date ? `<span class="small muted">${esc(e.timeline_date)}</span>` : ""}<div class="small muted" style="margin-top:3px;white-space:pre-wrap;">${esc(e.summary)}</div>${srcs ? `<div style="margin-top:4px;">${srcs}</div>` : ""}${imgHtml}${e.contributed_by ? `<div class="small muted" style="font-size:11px;">Contributed by ${esc(e.contributed_by)}</div>` : ""}</div><div style="display:flex;gap:4px;align-self:start;">${promoteBtn}<button type="button" data-cut-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;">Archive</button></div></div>`;
   };
-  document.getElementById("factsList").innerHTML = activeBible.filter(e => e.truth_mode === "real_fact").map(renderEntry).join("") || `<div class="small muted">No real facts or sources yet.</div>`;
-  document.getElementById("canonList").innerHTML = activeBible.filter(e => e.truth_mode !== "real_fact").map(renderEntry).join("") || `<div class="small muted">No fictional canon yet.</div>`;
-  document.querySelectorAll("[data-cut-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("DELETE", `/api/vault/entries/${encodeURIComponent(btn.dataset.cutEntry)}`); await openWork(w.id); }));
-  document.querySelectorAll("[data-promote-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("POST", `/api/vault/entries/${encodeURIComponent(btn.dataset.promoteEntry)}/canon-tier`, { canon_tier: "primary" }); await openWork(w.id); }));
+  document.getElementById("factsList").innerHTML = activeBible.filter(e => e.truth_mode === "real_fact").map(renderEntry).join("") || `<div class="small muted">No research notes, quotes, maps, or historical docs yet. Click "+ Add Canon / Research".</div>`;
+  document.getElementById("canonList").innerHTML = activeBible.filter(e => e.truth_mode !== "real_fact").map(renderEntry).join("") || `<div class="small muted">No fictional canon yet—your Story Bible evolves automatically as you write!</div>`;
+  document.querySelectorAll("[data-cut-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("DELETE", `/api/vault/entries/${encodeURIComponent(btn.dataset.cutEntry)}`); await openWork(w.id, { keepBible: true }); }));
+  document.querySelectorAll("[data-promote-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("POST", `/api/vault/entries/${encodeURIComponent(btn.dataset.promoteEntry)}/canon-tier`, { canon_tier: "primary" }); await openWork(w.id, { keepBible: true }); }));
 
   // Milestones & Cutting Room
   const ml = document.getElementById("milestonesList");
@@ -1115,22 +1187,42 @@ function renderWorkspace(b) {
   document.getElementById("cPremise").value = w.premise || "";
   document.getElementById("cEnding").value = w.pinned_ending || "";
 
-  // Populate Stage 2 Planning style + Swain Card
+  // Populate Stage 2 Planning style + Pacing Budgets + Unified Scene+Sequel Swain Card
   const pSel = document.getElementById("planStyleSelect");
   pSel.innerHTML = Object.entries(lc.outline_styles || {}).map(([k, v]) => `<option value="${esc(k)}" ${w.outline_style === k ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+  document.getElementById("planWordsPerScene").value = lc.words_per_scene || 1500;
   const curStyleObj = (lc.outline_styles || {})[w.outline_style];
-  document.getElementById("planBudgetRow").textContent = curStyleObj ? curStyleObj.summary : "Pick an outline style and click Apply to seed starter beats.";
+  const seedCap = Math.min(60, Math.max(1, lc.estimated_scenes || 3));
+  document.getElementById("btnSeedSlots").textContent = `Seed ${seedCap} Blank Scenes`;
+  document.getElementById("planBudgetRow").textContent = (curStyleObj ? curStyleObj.summary + " · " : "") + `Target ${w.target_words}w ÷ ~${lc.words_per_scene}w/scene ≈ ${lc.estimated_scenes} scenes.`;
+  document.getElementById("planActBudgets").innerHTML = (lc.act_budgets || []).map(ab => {
+    const pctDone = Math.min(100, Math.round((ab.actual_words / Math.max(1, ab.target_words)) * 100));
+    return `<div style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);">
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;"><span>${esc(ab.act)}</span><span>${ab.percent}%</span></div>
+      <div class="small muted" style="margin:2px 0 4px;">${ab.actual_words} / ${ab.target_words}w · ${ab.actual_scenes}/${ab.est_scenes} scenes</div>
+      <span class="prog-track" style="width:100%;height:5px;"><span class="prog-fill" style="width:${pctDone}%"></span></span>
+    </div>`;
+  }).join("");
 
-  const activeSec = (b.sections || []).find(s => s.id === state.activeSectionId);
+  const secs = b.sections || [];
+  const activeIdx = secs.findIndex(s => s.id === state.activeSectionId);
+  const activeSec = activeIdx >= 0 ? secs[activeIdx] : null;
   if (activeSec) {
     const sw = activeSec.swain || {};
-    const isSeq = activeSec.beat_type === "sequel";
-    document.getElementById("swBeatType").value = isSeq ? "sequel" : "scene";
-    document.getElementById("swSceneFields").classList.toggle("hidden", isSeq);
-    document.getElementById("swSequelFields").classList.toggle("hidden", !isSeq);
+    const noSeq = Boolean(sw.no_sequel);
+    document.getElementById("swNoSequel").checked = noSeq;
+    document.getElementById("swSequelFields").classList.toggle("hidden", noSeq);
+    const prevSec = activeIdx > 0 ? secs[activeIdx - 1] : null;
+    const prevDec = prevSec && prevSec.swain ? (prevSec.swain.decision || prevSec.swain.action_to_new_goal || "") : "";
+    const causalEl = document.getElementById("swCausalBanner");
+    if (prevSec && prevDec && (!activeSec.pov || !prevSec.pov || prevSec.pov.toLowerCase() === activeSec.pov.toLowerCase())) {
+      causalEl.textContent = `← Causal link from S${String(activeIdx).padStart(2, "0")} (${prevSec.title}): "${prevDec}"`;
+      causalEl.classList.remove("hidden");
+    } else {
+      causalEl.classList.add("hidden");
+    }
     document.getElementById("swTitle").value = activeSec.title || "";
     document.getElementById("swAct").value = activeSec.act_title || "Act I";
-    document.getElementById("swChap").value = activeSec.chapter_title || "Chapter 1";
     document.getElementById("swGoalSum").value = activeSec.beat_goal || "";
     document.getElementById("swGoal").value = sw.goal || "";
     document.getElementById("swConflict").value = sw.conflict || "";
@@ -1145,29 +1237,78 @@ function renderWorkspace(b) {
     document.getElementById("swDate").value = activeSec.timeline_date || "";
     const inc = activeSec.include_in_edition !== 0 && activeSec.include_in_edition !== false;
     document.getElementById("swIncludeEdition").checked = inc;
-    document.getElementById("swEditionHint").textContent = inc ? "Included in compiled manuscript" : "Planning note only — excluded from EPUB / Print";
+    document.getElementById("swEditionHint").textContent = inc ? "Included in compiled manuscript · Chapters assigned in Stage 5 Editorial" : "Planning note only — excluded from EPUB / Print";
     setSwainDirty(false);
 
-    // Drafting pane
+    // Drafting pane (Action prose + optional Sequel prose + Zero-Cost Entity Auto-Linking!)
     document.getElementById("secTitle").value = activeSec.title || "";
     document.getElementById("secProse").value = activeSec.prose || "";
+    document.getElementById("secSequelProse").value = sw.sequel_prose || "";
+    document.getElementById("secSequelWrap").classList.toggle("hidden", noSeq);
     setProseDirty(false);
     document.getElementById("secWords").textContent = `${activeSec.word_count} words`;
     const pin = document.getElementById("pinnedSwainSummary");
-    pin.className = "swain-box" + (isSeq ? " sequel-box" : "");
-    pin.innerHTML = isSeq
-      ? `<strong>Pinned Sequel Card:</strong> Emotion: ${esc(sw.emotion || "—")} · Thought: ${esc(sw.thought || "—")} · Decision: ${esc(sw.decision || "—")} · Action→Goal: ${esc(sw.action_to_new_goal || "—")}`
-      : `<strong>Pinned Scene Card (${esc(activeSec.pov || "POV unset")} · ${esc(activeSec.location || "Locale unset")}):</strong> Goal: ${esc(sw.goal || activeSec.beat_goal || "—")} · Conflict: ${esc(sw.conflict || "—")} · Disaster: ${esc(sw.disaster || "—")}`;
+    pin.className = "swain-box";
+    const seqLine = noSeq ? " · <em>No Sequel (fast cut)</em>" : ` · <strong>Sequel:</strong> ${esc(sw.emotion || "—")} → ${esc(sw.decision || "—")}`;
+    pin.innerHTML = `<strong>Pinned Swain Card (${esc(activeSec.pov || "POV unset")} · ${esc(activeSec.location || "Locale unset")}):</strong> Goal: ${esc(sw.goal || activeSec.beat_goal || "—")} · Conflict: ${esc(sw.conflict || "—")} · Disaster: ${esc(sw.disaster || "—")}${seqLine}`;
+    renderEntityLinksBar(activeBible, `${activeSec.prose || ""}\n${noSeq ? "" : (sw.sequel_prose || "")}`);
   }
 
-  // Stage 4 Diagnostics & Stage 5 Editorial
+  // Stage 4 Revising (Diagnostics + Reverse Outline Table + Continuous Read-Through) & Stage 5 Editorial (Chapter Breaks + Galley)
   const diags = b.diagnostics || [];
   document.getElementById("diagList").innerHTML = diags.map(d => `<div class="diag ${esc(d.severity)}">${esc(d.message)}</div>`).join("") || `<div class="diag ok">✓ Zero continuity, Swain, timeline, or anachronism warnings!</div>`;
-  const allProse = (b.sections || []).map(s => s.prose || "").join("\n");
+  const totalWords = Math.max(1, secs.reduce((a, x) => a + (x.word_count || 0), 0));
+  let cumW = 0;
+  document.getElementById("revOutlineWrap").innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12.5px;"><thead><tr style="text-align:left;border-bottom:1px solid var(--border);"><th>#</th><th>Act</th><th>Scene</th><th>POV</th><th>Date</th><th>Words</th><th>%</th><th>Swain</th></tr></thead><tbody>` + secs.map((s, i) => {
+    cumW += (s.word_count || 0);
+    const pct = Math.round((cumW / totalWords) * 100);
+    const sw = s.swain || {};
+    const swOk = Boolean(sw.goal || sw.conflict || sw.disaster);
+    return `<tr data-jump-sid="${esc(s.id)}" style="cursor:pointer;border-bottom:1px solid var(--surface-2);"><td style="padding:5px 4px;"><strong>S${String(i + 1).padStart(2, "0")}</strong></td><td>${esc(s.act_title || "")}</td><td>${esc(s.title)}</td><td>${esc(s.pov || "—")}</td><td>${esc(s.timeline_date || "—")}</td><td>${s.word_count}</td><td>${pct}%</td><td>${swOk ? "✓" : "○"}</td></tr>`;
+  }).join("") + `</tbody></table>`;
+  document.querySelectorAll("[data-jump-sid]").forEach(tr => tr.addEventListener("click", () => {
+    state.activeSectionId = tr.dataset.jumpSid;
+    apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { phase: "drafting" } }).then(r => { state.bundle = r.bundle; renderActiveView(); });
+  }));
+  document.getElementById("revReadWrap").innerHTML = secs.map((s, i) => {
+    const sw = s.swain || {};
+    const sp = sw.no_sequel ? "" : (sw.sequel_prose || "");
+    return `<h4 style="margin:12px 0 4px;">S${String(i + 1).padStart(2, "0")} · ${esc(s.title)} <span class="small muted">(${esc(s.act_title || "")})</span></h4><p>${esc(s.prose || "(Not yet drafted)").replace(/\n/g, "<br/>")}</p>${sp ? `<p style="border-left:3px solid #d4a359;padding-left:10px;">${esc(sp).replace(/\n/g, "<br/>")}</p>` : ""}`;
+  }).join("");
+
+  const allProse = secs.map(s => { const sw = s.swain || {}; return `${s.prose || ""}\n${sw.no_sequel ? "" : (sw.sequel_prose || "")}`; }).join("\n");
   const stHtml = runLocalStyleCheck(allProse).map(msg => `<div class="diag">${esc(msg)}</div>`).join("") || `<div class="diag ok">✓ Style sheet clean.</div>`;
   document.getElementById("styleList").innerHTML = stHtml;
   document.getElementById("edStyleList").innerHTML = stHtml;
-  document.getElementById("edGalley").innerHTML = (b.sections || []).map(s => `<h4>${esc(s.title)}</h4><p>${esc(s.prose || "(Not yet drafted)").replace(/\n/g, "<br/>")}</p>`).join("");
+
+  // Stage 5 Editorial Chapter Breaks Editor + Chapter-Grouped Galley
+  document.getElementById("edChapterList").innerHTML = secs.map((s, i) => {
+    const sw = s.swain || {};
+    const hasSeq = Boolean((sw.sequel_prose || "").trim()) && !sw.no_sequel;
+    return `<div data-ch-row="${esc(s.id)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--surface-2);">
+      <span style="min-width:190px;font-size:13px;"><strong>S${String(i + 1).padStart(2, "0")}</strong> ${esc(s.title)} <span class="small muted">(${s.word_count}w)</span></span>
+      <input data-ch-name="${esc(s.id)}" value="${esc(s.chapter_title || `Chapter ${i + 1}`)}" placeholder="Chapter 1" style="width:150px;padding:4px 8px;font-size:12.5px;" />
+      ${hasSeq ? `<label class="edition-toggle" style="font-size:12px;"><input type="checkbox" data-ch-split="${esc(s.id)}" ${sw.chapter_break_before_sequel ? "checked" : ""} /><span>Cliffhanger split before Sequel →</span></label><input data-ch-seq-name="${esc(s.id)}" value="${esc(sw.sequel_chapter_title || `Chapter ${i + 2}`)}" placeholder="Next Chapter" style="width:140px;padding:4px 8px;font-size:12.5px;" />` : `<span class="small muted">Single unit</span>`}
+    </div>`;
+  }).join("") || `<div class="small muted">No scenes yet.</div>`;
+
+  const galleyHtml = [];
+  let lastCh = "";
+  secs.forEach(s => {
+    const ch = (s.chapter_title || "Chapter 1").trim();
+    if (ch !== lastCh) { galleyHtml.push(`<h3 style="margin:14px 0 6px;border-bottom:1px solid var(--border);">${esc(ch)}</h3>`); lastCh = ch; }
+    galleyHtml.push(`<p>${esc(s.prose || "(Not yet drafted)").replace(/\n/g, "<br/>")}</p>`);
+    const sw = s.swain || {};
+    if (sw.sequel_prose && !sw.no_sequel) {
+      if (sw.chapter_break_before_sequel) {
+        const sch = (sw.sequel_chapter_title || "Next Chapter").trim();
+        galleyHtml.push(`<h3 style="margin:14px 0 6px;border-bottom:1px solid var(--border);">${esc(sch)} <span class="pill accent" style="font-size:10.5px;">Cliffhanger Continuation</span></h3>`);
+        lastCh = sch;
+      }
+      galleyHtml.push(`<p>${esc(sw.sequel_prose).replace(/\n/g, "<br/>")}</p>`);
+    }
+  });
+  document.getElementById("edGalley").innerHTML = galleyHtml.join("");
 
   // Stage 6 Publishing (Cover + Press bound to book!)
   const authors = (w.authors || []).join(" & ");
@@ -1265,6 +1406,33 @@ document.getElementById("obFormat").addEventListener("change", e => {
   document.getElementById("obTarget").value = FORMAT_DEFAULTS[e.target.value] || 80000;
 });
 
+document.getElementById("obModePlotter").addEventListener("click", async () => {
+  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(state.bundle.work.id)}`, { patch: { writing_mode: "plotter" } });
+  state.bundle = r.bundle; renderActiveView();
+});
+document.getElementById("obModePantser").addEventListener("click", async () => {
+  const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(state.bundle.work.id)}`, { patch: { writing_mode: "pantser" } });
+  state.bundle = r.bundle; renderActiveView();
+});
+document.getElementById("btnObPantserGo").addEventListener("click", async () => {
+  const w = state.bundle.work;
+  await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, {
+    patch: {
+      title: document.getElementById("obTitle").value.trim() || w.title,
+      doc_type: document.getElementById("obFormat").value,
+      target_words: parseInt(document.getElementById("obTarget").value, 10) || 1500,
+      genre: document.getElementById("obGenre").value.trim(),
+      writing_mode: "pantser",
+      phase: "drafting"
+    }
+  });
+  const cur = await apiGet(`/api/vault/works/${encodeURIComponent(w.id)}`);
+  if (!(cur.bundle.sections || []).length) {
+    await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/sections`, { title: "Opening Scene", beat_goal: "Write forward and refine later." });
+  }
+  await openWork(w.id);
+});
+
 document.getElementById("btnObSave").addEventListener("click", async () => {
   const w = state.bundle.work;
   const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, {
@@ -1297,26 +1465,38 @@ document.getElementById("btnObContinue").addEventListener("click", async () => {
   } catch (e) { alert(e.message); }
 });
 
-function openAddBibleModal() {
+function openAddBibleModal(prefill = {}) {
   const wid = state.bundle.work.world_id;
+  const keepB = state.showBible;
   showModal(`
-    <h3>Add Story Bible Entry</h3>
+    <h3>Add Story Bible or Research Reference</h3>
     <div class="field-grid">
-      <div class="field"><label>Truth Mode</label><select id="eMode"><option value="fictional_canon">Fictional Canon</option><option value="real_fact">Real Fact / Historical</option></select></div>
-      <div class="field"><label>Type</label><select id="eType"><option value="character">Character</option><option value="location">Locale / Setting</option><option value="event">Historical Event</option><option value="world_rule">World / Magic Rule</option></select></div>
+      <div class="field"><label>Binder Section</label><select id="eMode"><option value="fictional_canon">Fictional Canon</option><option value="real_fact">Research &amp; Reference Binder</option></select></div>
+      <div class="field"><label>Type</label><select id="eType">
+        <option value="character">Character</option><option value="location">Locale / Setting</option><option value="world_rule">World / Magic Rule</option>
+        <option value="quote">Literary Quote &amp; Attribution</option><option value="historical">Historical / Technical Brief</option><option value="map_ref">Map / Deck Plan / Visual Ref</option>
+        <option value="event">Historical Event</option><option value="note">Freeform Idea / Note</option>
+      </select></div>
       <div class="field"><label>Canon Tier</label><select id="eCanonTier"><option value="primary">Primary Canon</option><option value="secondary">Secondary (Guest / Mythos)</option><option value="apocrypha">Apocrypha (Non-Canon)</option></select></div>
       <div class="field"><label>Contributor (optional)</label><input id="eContrib" placeholder="e.g. Mark Cromwell" /></div>
     </div>
-    <div class="field" style="margin-bottom:8px;"><label>Name</label><input id="eName" placeholder="e.g. Mira Thorne or Buffalo Grain Elevators" /></div>
-    <div class="field" style="margin-bottom:8px;"><label>Era / Date (optional)</label><input id="eDate" placeholder="e.g. 1923" /></div>
-    <div class="field" style="margin-bottom:12px;"><label>Craft Details (Want, Flaw, Voice / Sights, Sounds, Rules)</label><textarea id="eSum" rows="3"></textarea></div>
-    <button id="eSave" class="primary" type="button">Add Entry</button>`);
+    <div class="field" style="margin-bottom:8px;"><label>Title / Name</label><input id="eName" value="${esc(prefill.name || "")}" placeholder="e.g. Captain Vance, Clark Ashton Smith Quote, or 1970 Destroyer CIC" /></div>
+    <div class="field-grid">
+      <div class="field"><label>Era / Year (optional)</label><input id="eDate" placeholder="e.g. 1970" /></div>
+      <div class="field"><label>Source URL / Citation / Image URL (optional)</label><input id="eSource" placeholder="e.g. https://... or 'The Tale of Satampra Zeiros (1931)'" /></div>
+    </div>
+    <div class="field" style="margin-bottom:12px;"><label>Details / Quote / Technical Notes</label><textarea id="eSum" rows="3"></textarea></div>
+    <button id="eSave" class="primary" type="button">Save Entry</button>`);
+  if (prefill.mode) document.getElementById("eMode").value = prefill.mode;
+  if (prefill.type) document.getElementById("eType").value = prefill.type;
   document.getElementById("eSave").addEventListener("click", async () => {
     const name = document.getElementById("eName").value.trim();
     if (!name) return;
+    const rawSrc = document.getElementById("eSource").value.trim();
+    const sources = rawSrc ? rawSrc.split(/\n|;/).map(s => s.trim()).filter(Boolean) : [];
     const created = await apiMut("POST", `/api/vault/worlds/${encodeURIComponent(wid)}/entries`, {
       truth_mode: document.getElementById("eMode").value, entry_type: document.getElementById("eType").value,
-      name, timeline_date: document.getElementById("eDate").value.trim(), summary: document.getElementById("eSum").value.trim()
+      name, timeline_date: document.getElementById("eDate").value.trim(), summary: document.getElementById("eSum").value.trim(), sources
     });
     const tier = document.getElementById("eCanonTier").value;
     const contrib = document.getElementById("eContrib").value.trim();
@@ -1324,11 +1504,40 @@ function openAddBibleModal() {
       await apiMut("POST", `/api/vault/entries/${encodeURIComponent(created.entry.id)}/canon-tier`, { canon_tier: tier, contributed_by: contrib });
     }
     closeModal();
-    await openWork(state.activeWorkId);
+    await openWork(state.activeWorkId, { keepBible: keepB });
   });
 }
-document.getElementById("btnObAddSeed").addEventListener("click", openAddBibleModal);
-document.getElementById("btnAddEntry").addEventListener("click", openAddBibleModal);
+function renderEntityLinksBar(activeBible, proseText) {
+  const bar = document.getElementById("entityLinksBar");
+  if (!bar) return;
+  const low = (proseText || "").toLowerCase();
+  const matched = activeBible.filter(e => e.name && e.name.length >= 3 && low.includes(e.name.toLowerCase()));
+  const matchedNames = new Set(matched.map(e => e.name.toLowerCase()));
+  const stop = new Set(["The", "And", "But", "When", "Then", "After", "Before", "Under", "Over", "Into", "From", "With", "That", "This", "They", "There", "Their", "What", "Where", "While", "Captain", "Act", "Chapter", "Scene"]);
+  const freq = {};
+  for (const m of (proseText || "").matchAll(/\b([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})?)\b/g)) {
+    const nm = m[1].trim();
+    if (stop.has(nm) || stop.has(nm.split(" ")[0]) || matchedNames.has(nm.toLowerCase())) continue;
+    freq[nm] = (freq[nm] || 0) + 1;
+  }
+  const suggestions = Object.entries(freq).filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n]) => n);
+  const pills = matched.map(e => `<button type="button" class="pill ${e.truth_mode === "real_fact" ? "accent" : "ok"}" data-peek-entry="${esc(e.id)}" style="cursor:pointer;margin:2px;">${e.truth_mode === "real_fact" ? "📚" : "🔗"} ${esc(e.name)}</button>`).join("");
+  const adds = suggestions.map(n => `<button type="button" class="pill" data-quick-bible="${esc(n)}" style="cursor:pointer;margin:2px;">+ Add "${esc(n)}"</button>`).join("");
+  bar.innerHTML = `<strong>Auto-Linked Canon &amp; Research:</strong> ${pills || '<span class="muted">Mention Story Bible or Research names in prose to auto-link them here.</span>'}${adds ? ` <span class="muted" style="margin-left:6px;">Unlinked:</span> ${adds}` : ""}`;
+  bar.querySelectorAll("[data-peek-entry]").forEach(btn => btn.addEventListener("click", () => {
+    const e = activeBible.find(x => x.id === btn.dataset.peekEntry);
+    if (!e) return;
+    const srcs = (e.sources || []).map(s => `<div>📚 ${esc(s)}</div>`).join("");
+    showModal(`<h3>${esc(e.name)} <span class="pill">${esc(e.entry_type)}</span></h3>${e.timeline_date ? `<div class="small muted">Era / Date: ${esc(e.timeline_date)}</div>` : ""}<p style="white-space:pre-wrap;">${esc(e.summary)}</p>${srcs}`);
+  }));
+  bar.querySelectorAll("[data-quick-bible]").forEach(btn => btn.addEventListener("click", () => openAddBibleModal({ name: btn.dataset.quickBible })));
+}
+document.getElementById("btnObAddSeed").addEventListener("click", () => openAddBibleModal());
+document.getElementById("btnAddEntry").addEventListener("click", () => openAddBibleModal());
+document.getElementById("btnCoachResearch").addEventListener("click", () => {
+  state.showBible = false; renderWorkspace(state.bundle);
+  sendCoachMessage("Help me research accurate real-world historical, technical, or literary reference details for my current story and propose grounded Research & Reference cards (with sources and dates).", "chatFeed");
+});
 
 document.getElementById("btnNewWork").addEventListener("click", () => {
   showModal(`
@@ -1382,6 +1591,10 @@ document.getElementById("btnSaveConcept").addEventListener("click", async () => 
 });
 
 document.getElementById("btnApplyOutlineStyle").addEventListener("click", async () => {
+  const wps = parseInt(document.getElementById("planWordsPerScene").value, 10) || 0;
+  if (wps >= 200) {
+    await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}`, { patch: { words_per_scene: wps } });
+  }
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/outline/apply`, {
     style: document.getElementById("planStyleSelect").value, seed_beats: true
   });
@@ -1390,19 +1603,83 @@ document.getElementById("btnApplyOutlineStyle").addEventListener("click", async 
   renderActiveView();
 });
 
-document.getElementById("swBeatType").addEventListener("change", e => {
-  const isSeq = e.target.value === "sequel";
-  document.getElementById("swSceneFields").classList.toggle("hidden", isSeq);
-  document.getElementById("swSequelFields").classList.toggle("hidden", !isSeq);
+document.getElementById("planWordsPerScene").addEventListener("input", () => {
+  const wps = Math.max(200, parseInt(document.getElementById("planWordsPerScene").value, 10) || 1500);
+  const targetW = (state.bundle && state.bundle.work.target_words) || 80000;
+  const est = Math.min(60, Math.max(1, Math.floor((targetW + Math.floor(wps / 2)) / wps)));
+  document.getElementById("btnSeedSlots").textContent = `Seed ${est} Blank Scenes`;
+});
+
+document.getElementById("btnSeedSlots").addEventListener("click", async () => {
+  const wps = Math.max(200, parseInt(document.getElementById("planWordsPerScene").value, 10) || 1500);
+  const patched = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}`, { patch: { words_per_scene: wps } });
+  const lc = (patched.bundle && patched.bundle.lifecycle) || (state.bundle && state.bundle.lifecycle) || {};
+  const est = Math.min(60, Math.max(1, lc.estimated_scenes || 1));
+  const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/outline/apply`, {
+    style: document.getElementById("planStyleSelect").value, seed_beats: false, target_slots: est
+  });
+  state.bundle = r.bundle;
+  if (r.bundle.sections.length && !state.activeSectionId) state.activeSectionId = r.bundle.sections[0].id;
+  renderActiveView();
+});
+
+document.getElementById("swNoSequel").addEventListener("change", e => {
+  document.getElementById("swSequelFields").classList.toggle("hidden", e.target.checked);
+  setSwainDirty(true);
 });
 
 document.getElementById("swIncludeEdition").addEventListener("change", e => {
-  document.getElementById("swEditionHint").textContent = e.target.checked ? "Included in compiled manuscript" : "Planning note only — excluded from EPUB / Print";
+  document.getElementById("swEditionHint").textContent = e.target.checked ? "Included in compiled manuscript · Chapters assigned in Stage 5 Editorial" : "Planning note only — excluded from EPUB / Print";
   setSwainDirty(true);
 });
-["swTitle", "swAct", "swChap", "swGoalSum", "swGoal", "swConflict", "swDisaster", "swEmotion", "swThought", "swDecision", "swAction", "swPov", "swLoc", "swDay", "swDate", "swBeatType"].forEach(id => {
+["swTitle", "swAct", "swGoalSum", "swGoal", "swConflict", "swDisaster", "swEmotion", "swThought", "swDecision", "swAction", "swPov", "swLoc", "swDay", "swDate"].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener("input", () => setSwainDirty(true));
+});
+
+document.getElementById("btnRevModeOutline").addEventListener("click", () => {
+  document.getElementById("btnRevModeOutline").classList.add("primary");
+  document.getElementById("btnRevModeRead").classList.remove("primary");
+  document.getElementById("revOutlineWrap").classList.remove("hidden");
+  document.getElementById("revReadWrap").classList.add("hidden");
+});
+document.getElementById("btnRevModeRead").addEventListener("click", () => {
+  document.getElementById("btnRevModeRead").classList.add("primary");
+  document.getElementById("btnRevModeOutline").classList.remove("primary");
+  document.getElementById("revReadWrap").classList.remove("hidden");
+  document.getElementById("revOutlineWrap").classList.add("hidden");
+});
+[["btnLoopVision", "prewriting"], ["btnLoopPlanning", "planning"], ["btnLoopDrafting", "drafting"]].forEach(([bid, target]) => {
+  document.getElementById(bid).addEventListener("click", async () => {
+    const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/drafts/next`, { return_to: target, note: `Looped back to ${target} from Stage 4 Revising` });
+    state.bundle = r.bundle; renderActiveView();
+  });
+});
+
+document.getElementById("btnAutoChapters").addEventListener("click", () => {
+  let ch = 1;
+  document.querySelectorAll("[data-ch-row]").forEach(row => {
+    const sid = row.dataset.chRow;
+    const inp = row.querySelector(`[data-ch-name="${CSS.escape(sid)}"]`);
+    if (inp) inp.value = `Chapter ${ch++}`;
+    const sp = row.querySelector(`[data-ch-split="${CSS.escape(sid)}"]`);
+    const sinp = row.querySelector(`[data-ch-seq-name="${CSS.escape(sid)}"]`);
+    if (sp && sp.checked && sinp) sinp.value = `Chapter ${ch++}`;
+  });
+});
+document.getElementById("btnSaveChapters").addEventListener("click", async () => {
+  const secs = (state.bundle && state.bundle.sections) || [];
+  for (const row of document.querySelectorAll("[data-ch-row]")) {
+    const sid = row.dataset.chRow;
+    const sec = secs.find(s => s.id === sid);
+    if (!sec) continue;
+    const chVal = (row.querySelector(`[data-ch-name="${CSS.escape(sid)}"]`)?.value || "").trim() || "Chapter 1";
+    const spEl = row.querySelector(`[data-ch-split="${CSS.escape(sid)}"]`);
+    const sChEl = row.querySelector(`[data-ch-seq-name="${CSS.escape(sid)}"]`);
+    const sw = { ...(sec.swain || {}), chapter_break_before_sequel: Boolean(spEl && spEl.checked), sequel_chapter_title: sChEl ? sChEl.value.trim() : "" };
+    await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(sid)}`, { patch: { chapter_title: chVal, swain: sw } });
+  }
+  await openWork(state.activeWorkId);
 });
 
 document.getElementById("btnSaveSwain").addEventListener("click", async () => {
@@ -1422,6 +1699,7 @@ document.getElementById("btnCloseBible").addEventListener("click", () => { state
 
 document.getElementById("secTitle").addEventListener("input", () => setProseDirty(true));
 document.getElementById("secProse").addEventListener("input", () => setProseDirty(true));
+document.getElementById("secSequelProse").addEventListener("input", () => setProseDirty(true));
 document.getElementById("btnSaveSec").addEventListener("click", async () => {
   if (await flushDirtyProse(true)) renderActiveView();
 });

@@ -200,9 +200,9 @@ def test_gated_writer_lifecycle_swain_draft_cycle_and_coach_pro(
         )
         assert jump.status_code == 403 and "stage_locked" in jump.json()["detail"]
 
-        # Advancing before Onboarding Story Basics Box is complete is blocked (422 stage_not_ready)
-        adv_fail = client.post(f"/api/vault/works/{wid}/stage/advance", json={}, headers=headers)
-        assert adv_fail.status_code == 422 and "stage_not_ready" in adv_fail.json()["detail"]
+        # Plotter prewriting checklist is advisory (shows 0% until basics filled, yet lets author enter Outlining)
+        assert b["lifecycle"]["active_percent"] < 100
+        assert b["lifecycle"]["can_advance"] is True
 
         # Atomic Apply All rollback: if proposal #2 fails, proposal #1 MUST be rolled back!
         bad_batch = client.post(

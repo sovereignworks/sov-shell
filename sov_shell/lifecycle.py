@@ -324,6 +324,8 @@ def ensure_lifecycle_columns(conn: sqlite3.Connection) -> None:
         ("pinned_ending", "TEXT NOT NULL DEFAULT ''"),
         ("prose_mode", "TEXT NOT NULL DEFAULT 'human_only'"),
         ("canon_tier", "TEXT NOT NULL DEFAULT 'primary'"),
+        ("writing_mode", "TEXT NOT NULL DEFAULT 'plotter'"),
+        ("words_per_scene", "INTEGER NOT NULL DEFAULT 0"),
     ):
         if col not in w_cols:
             conn.execute(f"ALTER TABLE works ADD COLUMN {col} {ddl}")
@@ -374,14 +376,95 @@ def recommend_outline_style(doc_type: str, target_words: int = 80000) -> str:
     return "swain_scene_sequel"
 
 
+_GENRE_SCENE_WORDS: tuple[tuple[str, int], ...] = (
+    ("thriller", 1200),
+    ("action", 1200),
+    ("suspense", 1300),
+    ("naval", 1500),
+    ("mystery", 1700),
+    ("romance", 1700),
+    ("horror", 1500),
+    ("weird", 1500),
+    ("sci-fi", 2000),
+    ("science fiction", 2000),
+    ("epic", 2500),
+    ("fantasy", 2200),
+    ("historical", 1800),
+)
+
+
+def suggest_words_per_scene(doc_type: str, genre: str = "", target_words: int = 80000) -> int:
+    if doc_type == "short_story" or target_words <= 7500:
+        return 500
+    if doc_type in ("article", "essay"):
+        return 400
+    low = (genre or "").lower()
+    for key, words in _GENRE_SCENE_WORDS:
+        if key in low:
+            return words
+    return 1800
+
+
+def _style_acts(style: dict[str, Any] | None) -> list[tuple[str, int]]:
+    if style and style.get("acts"):
+        return list(style["acts"])
+    if style and style.get("starter_beats"):
+        names = list(dict.fromkeys(b[0] for b in style["starter_beats"]))
+        if len(names) == 3:
+            return [(names[0], 25), (names[1], 50), (names[2], 25)]
+        base = 100 // max(1, len(names))
+        rem = 100 - base * len(names)
+        mid = len(names) // 2
+        return [(n, base + (rem if i == mid else 0)) for i, n in enumerate(names)]
+    return [("Act I", 25), ("Act II", 50), ("Act III", 25)]
+
+
+def compute_act_budgets(
+    work: dict[str, Any], sections: list[dict[str, Any]], wps: int
+) -> list[dict[str, Any]]:
+    style = OUTLINE_STYLES.get(str(work.get("outline_style") or "")) or OUTLINE_STYLES.get(
+        recommend_outline_style(
+            str(work.get("doc_type") or "novel"), int(work.get("target_words") or 80000)
+        )
+    )
+    acts = _style_acts(style)
+    target_total = max(500, int(work.get("target_words") or 80000))
+    out: list[dict[str, Any]] = []
+    for act_name, pct in acts:
+        act_secs = [s for s in sections if (s.get("act_title") or "Act I") == act_name]
+        tw = int(round(target_total * (pct / 100.0)))
+        aw = sum(int(s.get("word_count") or 0) for s in act_secs)
+        out.append(
+            {
+                "act": act_name,
+                "percent": pct,
+                "target_words": tw,
+                "actual_words": aw,
+                "est_scenes": max(1, int(round(tw / max(200, wps)))),
+                "actual_scenes": len(act_secs),
+            }
+        )
+    return out
+
+
 def _prewriting_checks(work: dict[str, Any], entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if (work.get("writing_mode") or "plotter") == "pantser":
+        return [
+            {
+                "id": "title_format",
+                "label": "Title & format set (Pantser fast-start)",
+                "ok": bool(
+                    (work.get("title") or "").strip() and (work.get("doc_type") or "").strip()
+                ),
+            }
+        ]
     return [
         {
             "id": "format_genre",
             "label": "Format, target length & genre set",
             "ok": bool(
                 (work.get("doc_type") or "").strip()
-                and int(work.get("target_words") or 0) >= 1000
+                and int(work.get("target_words") or 0) >= 500
                 and (work.get("genre") or "").strip()
             ),
         },
@@ -394,11 +477,6 @@ def _prewriting_checks(work: dict[str, Any], entries: list[dict[str, Any]]) -> l
             "id": "truth",
             "label": "Deep meaning / Universal Truth",
             "ok": bool((work.get("universal_truth") or "").strip()),
-        },
-        {
-            "id": "bible",
-            "label": "At least 2 Story Bible seeds (characters/locales)",
-            "ok": sum(1 for e in entries if (e.get("status") or "active") == "active") >= 2,
         },
         {
             "id": "outline_style",
@@ -500,6 +578,33 @@ def _stage_state_label(idx: int, current_idx: int, unlocked_idx: int) -> str:
     return "completed" if idx < unlocked_idx else "unlocked"
 
 
+def check_phase_unlock(before: dict[str, Any], updates: dict[str, Any]) -> str:
+    target = normalize_stage(str(updates["phase"]))
+    unlocked = normalize_stage(
+        str(updates.get("unlocked_stage") or before.get("unlocked_stage") or before["phase"])
+    )
+    eff_mode = str(updates.get("writing_mode") or before.get("writing_mode") or "plotter")
+    if eff_mode == "pantser" and STAGE_INDEX[unlocked] < STAGE_INDEX["drafting"]:
+        unlocked = "drafting"
+    if STAGE_INDEX[target] > STAGE_INDEX[unlocked]:
+        raise PermissionError(f"stage_locked:{target}")
+    return target
+
+
+def _resolved_unlocked(work: dict[str, Any], current: str) -> tuple[str, str]:
+    mode = str(work.get("writing_mode") or "plotter")
+    unlocked = normalize_stage(work.get("unlocked_stage") or current)
+    if mode == "pantser" and STAGE_INDEX[unlocked] < STAGE_INDEX["drafting"]:
+        unlocked = "drafting"
+    return mode, (current if STAGE_INDEX[current] > STAGE_INDEX[unlocked] else unlocked)
+
+
+def _stage_ready(stage: str, work: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
+    if stage == "prewriting":
+        return bool((work.get("title") or "").strip() and (work.get("doc_type") or "").strip())
+    return all(c["ok"] for c in checks)
+
+
 def compute_lifecycle(
     work: dict[str, Any],
     sections: list[dict[str, Any]],
@@ -509,10 +614,14 @@ def compute_lifecycle(
 ) -> dict[str, Any]:
     """Compute graphical stepper state, strict forward lock status, and readiness checklist."""
     current = normalize_stage(work.get("phase"))
-    unlocked = normalize_stage(work.get("unlocked_stage") or current)
-    if STAGE_INDEX[current] > STAGE_INDEX[unlocked]:
-        unlocked = current
+    writing_mode, unlocked = _resolved_unlocked(work, current)
     unlocked_idx, current_idx = STAGE_INDEX[unlocked], STAGE_INDEX[current]
+    rec_wps = suggest_words_per_scene(
+        str(work.get("doc_type") or "novel"),
+        str(work.get("genre") or ""),
+        int(work.get("target_words") or 80000),
+    )
+    wps = int(work.get("words_per_scene") or 0) or rec_wps
 
     stages_out: list[dict[str, Any]] = []
     for idx, st in enumerate(STAGES):
@@ -527,29 +636,42 @@ def compute_lifecycle(
                 "locked": idx > unlocked_idx,
                 "percent": int(round((done_cnt / max(1, len(checks))) * 100)),
                 "checks": checks,
-                "ready_to_advance": all(c["ok"] for c in checks),
+                "ready_to_advance": _stage_ready(st, work, checks),
             }
         )
 
     active_info = stages_out[current_idx]
     next_stage = STAGES[current_idx + 1] if current_idx + 1 < len(STAGES) else None
     can_advance = bool(next_stage and active_info["ready_to_advance"])
+    eff_wps = max(200, wps)
+    target_w = int(work.get("target_words") or 80000)
+    est_scenes = max(1, (target_w + eff_wps // 2) // eff_wps)
     return {
         "current_stage": current,
         "unlocked_stage": unlocked,
         "active_app": STAGE_APP[current],
+        "writing_mode": writing_mode,
         "draft_number": int(work.get("draft_number") or 1),
         "outline_style": work.get("outline_style") or "",
         "recommended_style": recommend_outline_style(
-            str(work.get("doc_type") or "novel"), int(work.get("target_words") or 80000)
+            str(work.get("doc_type") or "novel"), target_w
         ),
+        "words_per_scene": wps,
+        "recommended_words_per_scene": rec_wps,
+        "estimated_scenes": est_scenes,
+        "act_budgets": compute_act_budgets(work, sections, wps),
         "can_advance": can_advance,
         "next_stage": next_stage,
         "active_checks": active_info["checks"],
         "active_percent": active_info["percent"],
         "stages": stages_out,
         "outline_styles": {
-            k: {"name": v["name"], "summary": v["summary"], "best_for": list(v["best_for"])}
+            k: {
+                "name": v["name"],
+                "summary": v["summary"],
+                "best_for": list(v["best_for"]),
+                "acts": _style_acts(v),
+            }
             for k, v in OUTLINE_STYLES.items()
         },
     }
@@ -576,21 +698,53 @@ def atomic_batch(vault: Any, scope: str, summary: str) -> Iterator[None]:
             raise
 
 
+def _allocate_act_slots(acts: list[tuple[str, int]], total: int) -> list[str]:
+    if not acts or total <= 0:
+        return []
+    raw = [total * (pct / 100.0) for _, pct in acts]
+    min_each = 1 if total >= len(acts) else 0
+    counts = [max(min_each, int(val)) for val in raw]
+    rem = total - sum(counts)
+    while rem < 0:
+        hi = max(range(len(counts)), key=lambda i: counts[i])
+        counts[hi] -= 1
+        rem += 1
+    order = sorted(range(len(acts)), key=lambda i: (raw[i] - counts[i], acts[i][1]), reverse=True)
+    for idx in order[: max(0, rem)]:
+        counts[idx] += 1
+    out: list[str] = []
+    for (act_name, _), cnt in zip(acts, counts, strict=True):
+        out.extend([act_name] * cnt)
+    return out[:total]
+
+
 def apply_outline_style_op(
-    vault: Any, work_id: str, style_key: str, *, seed_beats: bool = True
+    vault: Any, work_id: str, style_key: str, *, seed_beats: bool = True, target_slots: int = 0
 ) -> dict[str, Any]:
     if style_key not in OUTLINE_STYLES:
         raise ValueError(f"unknown_outline_style:{style_key}")
     with atomic_batch(vault, f"work:{work_id}", f"Applied outline '{style_key}'"):
         bundle = vault.update_work(work_id, {"outline_style": style_key})
-        if seed_beats and not bundle["sections"]:
-            for act, chap, btype, title, goal in OUTLINE_STYLES[style_key]["starter_beats"]:
+        if target_slots > 0:
+            acts = _style_acts(OUTLINE_STYLES[style_key])
+            capped = min(max(1, target_slots), 60)
+            for idx, act_name in enumerate(_allocate_act_slots(acts, capped)):
+                vault.add_section(
+                    work_id,
+                    title=f"Scene {idx + 1}",
+                    beat_goal=f"Planned beat {idx + 1} ({act_name})",
+                    act_title=act_name,
+                    chapter_title="",
+                    beat_type="scene",
+                )
+        elif seed_beats and not bundle["sections"]:
+            for act, _chap, btype, title, goal in OUTLINE_STYLES[style_key]["starter_beats"]:
                 vault.add_section(
                     work_id,
                     title=title,
                     beat_goal=goal,
                     act_title=act,
-                    chapter_title=chap,
+                    chapter_title="",
                     beat_type=btype,
                 )
     return vault.get_work_bundle(work_id)
