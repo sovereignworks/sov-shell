@@ -25,7 +25,7 @@ from sov_shell.vault_schema import (
     now_iso,
     seed_vault_if_empty,
 )
-from sov_shell.world_sync import insert_world_entry
+from sov_shell.world_sync import insert_world_entry, world_undo_conflict
 
 
 class UnifiedVault:
@@ -689,12 +689,7 @@ class UnifiedVault:
             if not row:
                 return {"ok": False, "message": f"Nothing to {direction}."}
             ops = json.loads(row["ops_json"])
-            if any(
-                op["table"] == "world_entries"
-                and self._raw_row("world_entries", op["row_id"])
-                != op["after" if is_undo else "before"]
-                for op in ops
-            ):
+            if world_undo_conflict(self, ops, is_undo):
                 return {
                     "ok": False,
                     "message": f"Cannot {direction}: newer Story Bible changes supersede this edit.",

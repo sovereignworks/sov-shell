@@ -92,14 +92,16 @@ def sync_work_cover(
     brief = {**build_book_brief(bundle), **(brief_override or {})}
     pid = str(bundle["work"].get("cover_project_id") or "")
     if not pid:
-        fmts = (
-            ["kdp_ebook", "kdp_paperback", "kdp_hardcover"]
-            if brief["page_count"] >= 75
-            else ["kdp_ebook", "kdp_paperback"]
-        )
         created = host.call_tool(
             "cover.create_project",
-            {"brief": brief, "formats": fmts},
+            {
+                "brief": brief,
+                "formats": (
+                    ["kdp_ebook", "kdp_paperback", "kdp_hardcover"]
+                    if brief["page_count"] >= 75
+                    else ["kdp_ebook", "kdp_paperback"]
+                ),
+            },
             scope="cover:new",
             lane=lane,
         )
@@ -127,15 +129,6 @@ def sync_work_cover(
         lane=lane,
     )
     pkg = (rendered.get("result") or {}).get("package") or {}
-    files = [
-        {
-            "name": str(f["path"]).split("/")[-1],
-            "url": f"/api/cover-files/{pid}/{str(f['path']).split('/')[-1]}",
-            "format": f.get("format"),
-        }
-        for f in pkg.get("formats", [])
-        if f.get("path")
-    ]
     return {
         "ok": True,
         "work_id": work_id,
@@ -143,7 +136,15 @@ def sync_work_cover(
         "brief": brief,
         "package": pkg,
         "preview_url": f"/api/cover-files/{pid}/kdp_ebook.jpg",
-        "files": files,
+        "files": [
+            {
+                "name": str(f["path"]).split("/")[-1],
+                "url": f"/api/cover-files/{pid}/{str(f['path']).split('/')[-1]}",
+                "format": f.get("format"),
+            }
+            for f in pkg.get("formats", [])
+            if f.get("path")
+        ],
         "preflight": pkg.get("preflight") or {},
     }
 
@@ -185,10 +186,9 @@ def stage_work_release(
     )
     st_res = staged.get("result") or {}
     val = st_res.get("validation") or {}
-    passed = bool(val.get("passed"))
     return {
-        "ok": passed,
-        "status": "ready_for_review" if passed else "blocked",
+        "ok": bool(val.get("passed")),
+        "status": "ready_for_review" if val.get("passed") else "blocked",
         "blockers": [
             str(c.get("detail") or c.get("name")) for c in val.get("checks", []) if not c.get("ok")
         ],

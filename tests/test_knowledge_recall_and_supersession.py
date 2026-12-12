@@ -501,6 +501,69 @@ def test_astra_11_step_cross_model_mara_acceptance(
         ]
         assert len(restored_base_mara) == 1 and "cannot read" in restored_base_mara[0]["summary"]
 
+        # Work-scoped Redo conflict guard: applying a proposal, undoing it, adding a newer manual
+        # entry with the same identity, and calling Redo must NOT create duplicate active entries.
+        add_elena = c2.post(
+            f"/api/vault/works/{book_a}/proposals/apply",
+            json={
+                "proposals": [
+                    {
+                        "kind": "character_sheet",
+                        "title": "Add Elena",
+                        "payload": {"name": "Elena", "summary": "Elena A from coach."},
+                    }
+                ]
+            },
+            headers=h2,
+        )
+        assert add_elena.status_code == 200
+        assert c2.post("/api/vault/undo", json={"work_id": book_a}, headers=h2).json()["ok"] is True
+        assert (
+            c2.post(
+                f"/api/vault/worlds/{world_a}/entries",
+                json={
+                    "truth_mode": "fictional_canon",
+                    "entry_type": "character",
+                    "name": "Elena",
+                    "summary": "Elena C added manually.",
+                },
+                headers=h2,
+            ).status_code
+            == 200
+        )
+        stale_redo = c2.post("/api/vault/redo", json={"work_id": book_a}, headers=h2).json()
+        assert stale_redo["ok"] is False and "supersede" in stale_redo["message"].lower()
+        b_elena = c2.get(f"/api/vault/works/{book_a}").json()["bundle"]
+        active_elena = [
+            e for e in b_elena["entries"] if e["name"] == "Elena" and e["status"] == "active"
+        ]
+        assert len(active_elena) == 1 and "Elena C" in active_elena[0]["summary"]
+
+        # Multi-proposal atomic batch with two successive updates to the same character MUST undo cleanly.
+        batch_resp = c2.post(
+            f"/api/vault/works/{book_a}/proposals/apply",
+            json={
+                "proposals": [
+                    {
+                        "kind": "character_sheet",
+                        "title": "Add Tomas v1",
+                        "payload": {"name": "Tomas", "summary": "Tomas draft 1."},
+                    },
+                    {
+                        "kind": "character_sheet",
+                        "title": "Update Tomas v2",
+                        "payload": {"name": "Tomas", "summary": "Tomas draft 2."},
+                    },
+                ]
+            },
+            headers=h2,
+        )
+        assert batch_resp.status_code == 200
+        batch_undo = c2.post("/api/vault/undo", json={"work_id": book_a}, headers=h2).json()
+        assert batch_undo["ok"] is True
+        b_tomas = c2.get(f"/api/vault/works/{book_a}").json()["bundle"]
+        assert [e for e in b_tomas["entries"] if e["name"] == "Tomas"] == []
+
         # --- Step 11: Unrelated novel (Book B) has zero leakage of Mara or Book A memory ---
         world_b = app2.state.host.vault.create_world(name="Unrelated World B")["id"]
         book_b = c2.post(
