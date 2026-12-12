@@ -682,11 +682,23 @@ class UnifiedVault:
         is_undo = direction == "undo"
         src_u, dst_u, order = (0, 1, "DESC") if is_undo else (1, 0, "ASC")
         with self._lock:
-            sql = f"SELECT * FROM vault_undo WHERE undone=?{' AND scope=?' if scope else ''} ORDER BY seq {order} LIMIT 1"
-            row = self._conn.execute(sql, (src_u, scope) if scope else (src_u,)).fetchone()
+            row = self._conn.execute(
+                f"SELECT * FROM vault_undo WHERE undone=?{' AND scope=?' if scope else ''} ORDER BY seq {order} LIMIT 1",
+                (src_u, scope) if scope else (src_u,),
+            ).fetchone()
             if not row:
                 return {"ok": False, "message": f"Nothing to {direction}."}
             ops = json.loads(row["ops_json"])
+            if any(
+                op["table"] == "world_entries"
+                and self._raw_row("world_entries", op["row_id"])
+                != op["after" if is_undo else "before"]
+                for op in ops
+            ):
+                return {
+                    "ok": False,
+                    "message": f"Cannot {direction}: newer Story Bible changes supersede this edit.",
+                }
             for op in reversed(ops) if is_undo else ops:
                 self._apply_raw(op["table"], op["row_id"], op["before" if is_undo else "after"])
             self._conn.execute("UPDATE vault_undo SET undone=? WHERE seq=?", (dst_u, row["seq"]))

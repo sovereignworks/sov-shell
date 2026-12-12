@@ -91,6 +91,36 @@ def test_builtin_expert_tools_unblocked_and_strictly_scoped(
         mcp_ok_obj = json.loads(mcp_ok)
         assert "error" not in mcp_ok_obj and "result" in mcp_ok_obj
 
+        # Vault world:<world_hex> scopes also work for expert.* tools and stay isolated per world.
+        sid_w1 = host.session_for("world:world_4f1acf0c", lane="qwen-aule-local")
+        sid_w2 = host.session_for("world:world_9999aaaa", lane="qwen-aule-local")
+        r_w_add = host.scoped_gateway.call_tool(
+            "expert.memory_add",
+            {"key": "world_lore", "content": "Iron bells ring twice before fogfall."},
+            session_id=sid_w1,
+            lane="qwen-aule-local",
+        )
+        assert r_w_add["ok"] is True
+        r_w_search = host.scoped_gateway.call_tool(
+            "expert.memory_search",
+            {"query": "Iron bells fogfall"},
+            session_id=sid_w1,
+            lane="qwen-aule-local",
+        )
+        assert r_w_search["ok"] is True and any(
+            "Iron bells" in str(it.get("content") or "")
+            for it in ((r_w_search.get("result") or {}).get("items") or [])
+        )
+        r_w_other = host.scoped_gateway.call_tool(
+            "expert.memory_search",
+            {"query": "Iron bells fogfall"},
+            session_id=sid_w2,
+            lane="qwen-aule-local",
+        )
+        assert (
+            r_w_other["ok"] is True and ((r_w_other.get("result") or {}).get("items") or []) == []
+        )
+
         # Fail-closed checks: empty scope, cover:new, and mismatched explicit scope arg are DENIED_SCOPE.
         sid_empty = host.session_for("", lane="qwen-aule-local")
         for tool_name, args in (
@@ -260,7 +290,7 @@ def test_astra_11_step_cross_model_mara_acceptance(
                 == 200
             )
 
-        # Store scoped expert memory via the now-unblocked expert.memory_add tool.
+        # Store both work-scoped AND world-scoped expert memories via the unblocked expert.memory_add tool.
         sid_a = app1.state.host.session_for(f"work:{book_a}", lane="qwen-aule-local")
         mem_res = app1.state.host.scoped_gateway.call_tool(
             "expert.memory_add",
@@ -273,6 +303,18 @@ def test_astra_11_step_cross_model_mara_acceptance(
             lane="qwen-aule-local",
         )
         assert mem_res["ok"] is True
+        sid_wa = app1.state.host.session_for(f"world:{world_a}", lane="qwen-aule-local")
+        wmem_res = app1.state.host.scoped_gateway.call_tool(
+            "expert.memory_add",
+            {
+                "key": "wax_seal_custom",
+                "content": "Imperial wax seals use crimson tallow pressed with a laurel stamp.",
+                "tags": "world,seal",
+            },
+            session_id=sid_wa,
+            lane="qwen-aule-local",
+        )
+        assert wmem_res["ok"] is True
     finally:
         app1.state.host.close()
 
@@ -299,6 +341,7 @@ def test_astra_11_step_cross_model_mara_acceptance(
         assert "She cannot decipher the ciphered letter" in prompt_mara
         assert "felt the broken wax crest" in prompt_mara
         assert "Reserve Mara's illiteracy reveal for the Act III midpoint." in prompt_mara
+        assert "Imperial wax seals use crimson tallow" in prompt_mara
         assert "Silver Comet" in prompt_mara and "1910" in prompt_mara and "1932" in prompt_mara
         assert "DECIDED AGAINST" in prompt_mara and "Twins Ending" in prompt_mara
 
@@ -422,6 +465,42 @@ def test_astra_11_step_cross_model_mara_acceptance(
         assert len(active_mara_arc) == 2
         assert {e["valid_from"] for e in active_mara_arc} == {"", "Act III"}
 
+        # Mixed manual + coach edits: newer manual supersession blocks stale work-scoped Undo
+        # so an obsolete fact can never be resurrected alongside the current active fact.
+        assert (
+            c2.post(
+                f"/api/vault/worlds/{world_a}/entries",
+                json={
+                    "truth_mode": "fictional_canon",
+                    "entry_type": "character",
+                    "name": "Mara",
+                    "summary": "Mara reads both French and Latin fluently.",
+                },
+                headers=h2,
+            ).status_code
+            == 200
+        )
+        stale_undo = c2.post("/api/vault/undo", json={"work_id": book_a}, headers=h2).json()
+        assert stale_undo["ok"] is False and "supersede" in stale_undo["message"].lower()
+        b_safe = c2.get(f"/api/vault/works/{book_a}").json()["bundle"]
+        base_active_mara = [
+            e
+            for e in b_safe["entries"]
+            if e["name"] == "Mara" and e["status"] == "active" and e["valid_from"] == ""
+        ]
+        assert len(base_active_mara) == 1 and "French and Latin" in base_active_mara[0]["summary"]
+        # Once the newer manual world edit is undone, work-scoped Undo succeeds cleanly.
+        assert app2.state.host.vault.undo(scope=f"world:{world_a}")["ok"] is True
+        clean_undo = c2.post("/api/vault/undo", json={"work_id": book_a}, headers=h2).json()
+        assert clean_undo["ok"] is True
+        b_restored = c2.get(f"/api/vault/works/{book_a}").json()["bundle"]
+        restored_base_mara = [
+            e
+            for e in b_restored["entries"]
+            if e["name"] == "Mara" and e["status"] == "active" and e["valid_from"] == ""
+        ]
+        assert len(restored_base_mara) == 1 and "cannot read" in restored_base_mara[0]["summary"]
+
         # --- Step 11: Unrelated novel (Book B) has zero leakage of Mara or Book A memory ---
         world_b = app2.state.host.vault.create_world(name="Unrelated World B")["id"]
         book_b = c2.post(
@@ -446,5 +525,6 @@ def test_astra_11_step_cross_model_mara_acceptance(
         assert "wax crest" not in ctx_b
         assert "Silver Comet" not in ctx_b
         assert "Act III midpoint" not in ctx_b
+        assert "crimson tallow" not in ctx_b
     finally:
         app2.state.host.close()

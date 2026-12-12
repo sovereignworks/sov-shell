@@ -129,7 +129,11 @@ class ScopeRegistry:
         if scope in ("", "cover:new"):
             return
         matched_prefix = False
-        for rule in (*self._rules, _CODEX_WORLD_RULE):
+        for rule in (
+            *self._rules,
+            _CODEX_WORLD_RULE,
+            ScopeRule("vault.", "world:", "world_id", "slug"),
+        ):
             for pref in _rule_prefixes(rule):
                 if scope.startswith(pref):
                     matched_prefix = True
