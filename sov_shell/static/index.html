@@ -981,7 +981,7 @@ function renderActiveView() {
   document.getElementById("draftPill").classList.remove("hidden");
   document.getElementById("viewHome").classList.add("hidden");
 
-  if (lc.unlocked_stage === "prewriting") {
+  if (lc.current_stage === "prewriting" && (lc.unlocked_stage === "prewriting" || (lc.writing_mode === "pantser" && !(b.sections || []).length))) {
     document.getElementById("viewStudioShell").classList.add("hidden");
     document.getElementById("btnToggleRail").classList.add("hidden");
     document.getElementById("viewOnboarding").classList.remove("hidden");
@@ -1025,7 +1025,9 @@ function renderOnboarding(b) {
     : "Story Bible &amp; Research Binder are optional up front—they evolve automatically as you write.") + `<div style="margin-top:4px;">${estLine}</div>`;
   const btnGo = document.getElementById("btnObContinue");
   btnGo.disabled = !lc.can_advance;
-  btnGo.textContent = lc.can_advance ? "Enter The Infinite Codex Workspace →" : "Complete basics above (or switch to Pantser) to continue →";
+  btnGo.textContent = lc.active_percent >= 100
+    ? "Enter The Infinite Codex Workspace →"
+    : `Enter Workspace (${lc.active_percent}% advisory basics) →`;
   renderChatInto("obChatFeed");
 }
 
@@ -1190,6 +1192,8 @@ function renderWorkspace(b) {
   pSel.innerHTML = Object.entries(lc.outline_styles || {}).map(([k, v]) => `<option value="${esc(k)}" ${w.outline_style === k ? "selected" : ""}>${esc(v.name)}</option>`).join("");
   document.getElementById("planWordsPerScene").value = lc.words_per_scene || 1500;
   const curStyleObj = (lc.outline_styles || {})[w.outline_style];
+  const seedCap = Math.min(60, Math.max(1, lc.estimated_scenes || 3));
+  document.getElementById("btnSeedSlots").textContent = `Seed ${seedCap} Blank Scenes`;
   document.getElementById("planBudgetRow").textContent = (curStyleObj ? curStyleObj.summary + " · " : "") + `Target ${w.target_words}w ÷ ~${lc.words_per_scene}w/scene ≈ ${lc.estimated_scenes} scenes.`;
   document.getElementById("planActBudgets").innerHTML = (lc.act_budgets || []).map(ab => {
     const pctDone = Math.min(100, Math.round((ab.actual_words / Math.max(1, ab.target_words)) * 100));
@@ -1247,7 +1251,7 @@ function renderWorkspace(b) {
     pin.className = "swain-box";
     const seqLine = noSeq ? " · <em>No Sequel (fast cut)</em>" : ` · <strong>Sequel:</strong> ${esc(sw.emotion || "—")} → ${esc(sw.decision || "—")}`;
     pin.innerHTML = `<strong>Pinned Swain Card (${esc(activeSec.pov || "POV unset")} · ${esc(activeSec.location || "Locale unset")}):</strong> Goal: ${esc(sw.goal || activeSec.beat_goal || "—")} · Conflict: ${esc(sw.conflict || "—")} · Disaster: ${esc(sw.disaster || "—")}${seqLine}`;
-    renderEntityLinksBar(activeBible, `${activeSec.prose || ""}\n${sw.sequel_prose || ""}`);
+    renderEntityLinksBar(activeBible, `${activeSec.prose || ""}\n${noSeq ? "" : (sw.sequel_prose || "")}`);
   }
 
   // Stage 4 Revising (Diagnostics + Reverse Outline Table + Continuous Read-Through) & Stage 5 Editorial (Chapter Breaks + Galley)
@@ -1267,11 +1271,12 @@ function renderWorkspace(b) {
     apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { phase: "drafting" } }).then(r => { state.bundle = r.bundle; renderActiveView(); });
   }));
   document.getElementById("revReadWrap").innerHTML = secs.map((s, i) => {
-    const sp = (s.swain || {}).sequel_prose || "";
+    const sw = s.swain || {};
+    const sp = sw.no_sequel ? "" : (sw.sequel_prose || "");
     return `<h4 style="margin:12px 0 4px;">S${String(i + 1).padStart(2, "0")} · ${esc(s.title)} <span class="small muted">(${esc(s.act_title || "")})</span></h4><p>${esc(s.prose || "(Not yet drafted)").replace(/\n/g, "<br/>")}</p>${sp ? `<p style="border-left:3px solid #d4a359;padding-left:10px;">${esc(sp).replace(/\n/g, "<br/>")}</p>` : ""}`;
   }).join("");
 
-  const allProse = secs.map(s => `${s.prose || ""}\n${(s.swain || {}).sequel_prose || ""}`).join("\n");
+  const allProse = secs.map(s => { const sw = s.swain || {}; return `${s.prose || ""}\n${sw.no_sequel ? "" : (sw.sequel_prose || "")}`; }).join("\n");
   const stHtml = runLocalStyleCheck(allProse).map(msg => `<div class="diag">${esc(msg)}</div>`).join("") || `<div class="diag ok">✓ Style sheet clean.</div>`;
   document.getElementById("styleList").innerHTML = stHtml;
   document.getElementById("edStyleList").innerHTML = stHtml;
@@ -1602,7 +1607,7 @@ document.getElementById("btnSeedSlots").addEventListener("click", async () => {
   const wps = Math.max(200, parseInt(document.getElementById("planWordsPerScene").value, 10) || 1500);
   await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}`, { patch: { words_per_scene: wps } });
   const targetW = (state.bundle && state.bundle.work.target_words) || 5000;
-  const est = Math.min(24, Math.max(3, Math.round(targetW / wps)));
+  const est = Math.min(60, Math.max(1, Math.round(targetW / wps)));
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/outline/apply`, {
     style: document.getElementById("planStyleSelect").value, seed_beats: false, target_slots: est
   });

@@ -60,20 +60,22 @@ def build_book_brief(bundle: dict[str, Any]) -> dict[str, Any]:
 
 
 def _append_chapter_chunk(
-    grouped: dict[str, dict[str, Any]], ch_title: str, sec_id: str, text: str
+    chapters: list[dict[str, Any]], ch_title: str, sec_id: str, text: str
 ) -> None:
-    if ch_title in grouped:
-        grouped[ch_title]["markdown"] += f"\n\n***\n\n{text}"
+    if chapters and chapters[-1]["title"] == ch_title:
+        chapters[-1]["markdown"] += f"\n\n***\n\n{text}"
     else:
-        grouped[ch_title] = {
-            "chapter_id": sec_id,
-            "number": len(grouped) + 1,
-            "title": ch_title,
-            "markdown": text,
-        }
+        chapters.append(
+            {
+                "chapter_id": sec_id,
+                "number": len(chapters) + 1,
+                "title": ch_title,
+                "markdown": text,
+            }
+        )
 
 
-def _add_section_to_chapters(grouped: dict[str, dict[str, Any]], sec: dict[str, Any]) -> None:
+def _add_section_to_chapters(chapters: list[dict[str, Any]], sec: dict[str, Any]) -> None:
     if not bool(sec.get("include_in_edition", 1)):
         return
     prose = str(sec.get("prose") or "").strip()
@@ -82,25 +84,26 @@ def _add_section_to_chapters(grouped: dict[str, dict[str, Any]], sec: dict[str, 
     seq_prose = "" if swain.get("no_sequel") else str(swain.get("sequel_prose") or "").strip()
     if not (prose or seq_prose):
         return
-    ch_title = str(sec.get("chapter_title") or "").strip() or "Chapter 1"
+    explicit_ch = str(sec.get("chapter_title") or "").strip()
+    ch_title = explicit_ch or (chapters[-1]["title"] if chapters else "Chapter 1")
     if prose and seq_prose and swain.get("chapter_break_before_sequel"):
-        _append_chapter_chunk(grouped, ch_title, str(sec["id"]), prose)
+        _append_chapter_chunk(chapters, ch_title, str(sec["id"]), prose)
         seq_ch = (
-            str(swain.get("sequel_chapter_title") or "").strip() or f"Chapter {len(grouped) + 1}"
+            str(swain.get("sequel_chapter_title") or "").strip() or f"Chapter {len(chapters) + 1}"
         )
-        _append_chapter_chunk(grouped, seq_ch, f"{sec['id']}_seq", seq_prose)
+        _append_chapter_chunk(chapters, seq_ch, f"{sec['id']}_seq", seq_prose)
         return
     _append_chapter_chunk(
-        grouped, ch_title, str(sec["id"]), "\n\n".join(p for p in (prose, seq_prose) if p)
+        chapters, ch_title, str(sec["id"]), "\n\n".join(p for p in (prose, seq_prose) if p)
     )
 
 
 def _build_reader_chapters(sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Group drafted prose scenes by Stage-5 chapter_title; support cliffhanger split before Sequel."""
-    grouped: dict[str, dict[str, Any]] = {}
+    """Group drafted prose scenes sequentially by Stage-5 chapter_title; support cliffhanger split before Sequel."""
+    chapters: list[dict[str, Any]] = []
     for sec in sections:
-        _add_section_to_chapters(grouped, sec)
-    return list(grouped.values())
+        _add_section_to_chapters(chapters, sec)
+    return chapters
 
 
 def sync_work_cover(

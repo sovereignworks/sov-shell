@@ -42,12 +42,13 @@ def test_pantser_vs_plotter_and_no_upfront_bible_lock(
         ).json()["bundle"]
         wid = created["work"]["id"]
 
-        # Default plotter mode: no forced upfront Story Bible seed gate; genre pacing & act budgets present.
+        # Default plotter mode: advisory checklist (can advance without forced upfront Bible/premise lock).
         lc = created["lifecycle"]
         assert lc["writing_mode"] == "plotter"
         pre_stage = next(s for s in lc["stages"] if s["id"] == "prewriting")
         check_ids = {c["id"] for c in pre_stage["checks"]}
         assert "bible" not in check_ids
+        assert lc["can_advance"] is True
         assert lc["words_per_scene"] >= 200
         assert lc["estimated_scenes"] >= 1
         assert lc["act_budgets"] and sum(a["percent"] for a in lc["act_budgets"]) == 100
@@ -312,3 +313,72 @@ def test_codex_v22_ui_surface_contract(tmp_path: Path, monkeypatch: pytest.Monke
             assert expected_id in html, f"missing v2.2 UI control: {expected_id}"
         # Premature Stage 2 Chapter input must be gone.
         assert 'id="swChap"' not in html
+
+
+def test_review_regressions_swain_merge_cliffhanger_order_nosequel_and_act_weights(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with _shell_client(tmp_path, monkeypatch) as (client, headers, host):
+        created = client.post(
+            "/api/vault/works",
+            headers=headers,
+            json={"title": "Regression Proof", "doc_type": "short_story"},
+        ).json()["bundle"]
+        wid, world_id = created["work"]["id"], created["world"]["id"]
+
+        # 1. Proportional Act-% seeding (three_act is 25/50/25 -> 8 slots = 2, 4, 2)
+        seeded = client.post(
+            f"/api/vault/works/{wid}/outline/apply",
+            headers=headers,
+            json={"style": "three_act", "target_slots": 8},
+        ).json()["bundle"]["sections"]
+        act_counts: dict[str, int] = {}
+        for s in seeded:
+            act_counts[s["act_title"]] = act_counts.get(s["act_title"], 0) + 1
+        assert list(act_counts.values()) == [2, 4, 2]
+
+        # 2. Combined word_count consistent on create & update, and respects no_sequel=True
+        sec = host.vault.add_section(
+            wid,
+            title="Hydrophone",
+            prose="One",
+            swain={"sequel_prose": "two three four", "chapter_break_before_sequel": True},
+        )
+        assert sec["word_count"] == 4
+        # Partial Swain backfill MUST merge (never wipe sequel_prose or chapter_break_before_sequel!)
+        backfilled = host.vault.update_section(sec["id"], {"swain": {"goal": "Identify ping"}})
+        assert backfilled["swain"]["sequel_prose"] == "two three four"
+        assert backfilled["swain"]["chapter_break_before_sequel"] is True
+        assert backfilled["word_count"] == 4
+        # Disabling sequel drops sequel_prose from word_count too
+        disabled = host.vault.update_section(sec["id"], {"swain": {"no_sequel": True}})
+        assert disabled["word_count"] == 1
+        host.vault.update_section(sec["id"], {"swain": {"no_sequel": False}})
+
+        # 3. Cliffhanger split + subsequent untitled scene stays chronological (never reorders before sequel)
+        sec2 = host.vault.add_section(wid, title="Later", prose="later scene prose")
+        chapters = _build_reader_chapters([backfilled, sec2])
+        assert [c["title"] for c in chapters] == ["Chapter 1", "Chapter 2"]
+        assert "later scene prose" not in chapters[0]["markdown"]
+        assert "two three four" in chapters[1]["markdown"]
+        assert "later scene prose" in chapters[1]["markdown"]
+
+        # 4. Research Binder anachronism diagnostic scans swain.sequel_prose too
+        host.vault.add_world_entry(
+            world_id,
+            truth_mode="real_fact",
+            entry_type="historical",
+            name="GPS Satellite",
+            timeline_date="1983",
+            summary="Post-1983 navigation.",
+        )
+        host.vault.update_section(
+            sec["id"],
+            {
+                "timeline_date": "1970-10-14",
+                "prose": "Clean 1970 bridge watch.",
+                "swain": {"sequel_prose": "Later he checked GPS Satellite in the wardroom."},
+            },
+        )
+        diags = host.vault.get_work_bundle(wid)["diagnostics"]
+        assert any("GPS Satellite" in d["message"] for d in diags)

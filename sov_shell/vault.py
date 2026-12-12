@@ -28,6 +28,12 @@ from sov_shell.vault_schema import (
 from sov_shell.world_sync import insert_world_entry, world_undo_conflict
 
 
+def _section_word_count(prose: str, swain: dict[str, Any] | None) -> int:
+    sw = swain if isinstance(swain, dict) else {}
+    seq = "" if sw.get("no_sequel") else str(sw.get("sequel_prose") or "")
+    return count_words(prose) + count_words(seq)
+
+
 class UnifiedVault:
     """Single canonical Object Store for SovereignWorks with unified Undo & Cutting Room Floor."""
 
@@ -329,7 +335,7 @@ class UnifiedVault:
                     location.strip(),
                     timeline_date.strip(),
                     prose,
-                    count_words(prose),
+                    _section_word_count(prose, swain),
                     act_title.strip() or "Act I",
                     chapter_title.strip(),
                     beat_type.strip() or "scene",
@@ -376,17 +382,12 @@ class UnifiedVault:
                 raise KeyError(f"section_not_found:{section_id}")
             updates = {k: v for k, v in patch.items() if k in allowed}
             if "swain" in patch and isinstance(patch["swain"], dict):
-                updates["swain_json"] = json.dumps(patch["swain"])
+                merged_sw = {**json.loads(before.get("swain_json") or "{}"), **patch["swain"]}
+                updates["swain_json"] = json.dumps(merged_sw)
             if "prose" in updates or "swain_json" in updates:
                 p_txt = str(updates.get("prose", before["prose"]))
-                sw_d = (
-                    patch["swain"]
-                    if "swain_json" in updates
-                    else json.loads(before.get("swain_json") or "{}")
-                )
-                updates["word_count"] = count_words(p_txt) + count_words(
-                    str(sw_d.get("sequel_prose") or "")
-                )
+                sw_d = json.loads(updates.get("swain_json") or before.get("swain_json") or "{}")
+                updates["word_count"] = _section_word_count(p_txt, sw_d)
             if updates:
                 updates["updated_at"] = now_iso()
                 assigns = ", ".join(f"{k}=?" for k in updates)

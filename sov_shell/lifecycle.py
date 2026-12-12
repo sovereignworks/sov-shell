@@ -599,6 +599,12 @@ def _resolved_unlocked(work: dict[str, Any], current: str) -> tuple[str, str]:
     return mode, (current if STAGE_INDEX[current] > STAGE_INDEX[unlocked] else unlocked)
 
 
+def _stage_ready(stage: str, work: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
+    if stage == "prewriting":
+        return bool((work.get("title") or "").strip() and (work.get("doc_type") or "").strip())
+    return all(c["ok"] for c in checks)
+
+
 def compute_lifecycle(
     work: dict[str, Any],
     sections: list[dict[str, Any]],
@@ -630,7 +636,7 @@ def compute_lifecycle(
                 "locked": idx > unlocked_idx,
                 "percent": int(round((done_cnt / max(1, len(checks))) * 100)),
                 "checks": checks,
-                "ready_to_advance": all(c["ok"] for c in checks),
+                "ready_to_advance": _stage_ready(st, work, checks),
             }
         )
 
@@ -691,6 +697,21 @@ def atomic_batch(vault: Any, scope: str, summary: str) -> Iterator[None]:
             raise
 
 
+def _allocate_act_slots(acts: list[tuple[str, int]], total: int) -> list[str]:
+    if not acts or total <= 0:
+        return []
+    counts = [
+        max(1 if total >= len(acts) else 0, int(round(total * (pct / 100.0)))) for _, pct in acts
+    ]
+    diff = total - sum(counts)
+    best = max(range(len(acts)), key=lambda i: acts[i][1])
+    counts[best] = max(0, counts[best] + diff)
+    out: list[str] = []
+    for (act_name, _), cnt in zip(acts, counts, strict=True):
+        out.extend([act_name] * cnt)
+    return out[:total]
+
+
 def apply_outline_style_op(
     vault: Any, work_id: str, style_key: str, *, seed_beats: bool = True, target_slots: int = 0
 ) -> dict[str, Any]:
@@ -701,8 +722,7 @@ def apply_outline_style_op(
         if target_slots > 0:
             acts = _style_acts(OUTLINE_STYLES[style_key])
             capped = min(max(1, target_slots), 60)
-            for idx in range(capped):
-                act_name = acts[min(len(acts) - 1, int((idx * len(acts)) / capped))][0]
+            for idx, act_name in enumerate(_allocate_act_slots(acts, capped)):
                 vault.add_section(
                     work_id,
                     title=f"Scene {idx + 1}",
