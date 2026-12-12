@@ -137,9 +137,25 @@ def stage_work_release(
     cover = sync_work_cover(host, work_id, lane=lane)
     brief = cover["brief"]
     chapters = [
-        {"number": idx, "title": s["title"], "body": s["prose"] or s["beat_goal"] or s["title"]}
+        {
+            "chapter_id": s["id"],
+            "number": idx,
+            "title": s["title"],
+            "markdown": s["prose"] or s["beat_goal"] or s["title"],
+            "text": s["prose"] or s["beat_goal"] or s["title"],
+            "body": s["prose"] or s["beat_goal"] or s["title"],
+        }
         for idx, s in enumerate(bundle["sections"], start=1)
-    ] or [{"number": 1, "title": "Chapter 1", "body": brief["blurb"]}]
+    ] or [
+        {
+            "chapter_id": "ch_001",
+            "number": 1,
+            "title": "Chapter 1",
+            "markdown": brief["blurb"],
+            "text": brief["blurb"],
+            "body": brief["blurb"],
+        }
+    ]
     rel_id = f"rel_{work_id}"
     interior = host.call_tool(
         "publish.compile_interior",
