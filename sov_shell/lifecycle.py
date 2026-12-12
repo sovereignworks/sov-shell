@@ -349,7 +349,7 @@ def ensure_lifecycle_columns(conn: sqlite3.Connection) -> None:
         "CREATE TABLE IF NOT EXISTS codex_scene_links ("
         "story_id INTEGER NOT NULL, codex_scene_id INTEGER NOT NULL, "
         "work_id TEXT NOT NULL, section_id TEXT NOT NULL, "
-        "PRIMARY KEY (story_id, codex_scene_id))"
+        "PRIMARY KEY (work_id, story_id, codex_scene_id))"
     )
     # Normalize any legacy phase names safely and ensure seeded Saltmarsh work starts at drafting
     for old_p, new_p in LEGACY_PHASE_MAP.items():

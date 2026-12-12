@@ -202,3 +202,28 @@ def test_vault_canon_tiering_and_identity_safe_codex_pull(tmp_path: Path) -> Non
         assert pull_noop.status_code == 200
         assert pull_noop.json()["created_scenes"] == 0 and pull_noop.json()["updated_scenes"] == 0
         assert client.get(f"/api/vault/works/{work_id}").json()["bundle"]["redo_available"] == 1
+
+        # Pulling the same Codex story into TWO distinct Vault works isolates mappings by work_id.
+        work_b = client.post(
+            "/api/vault/works",
+            headers=hdr,
+            json={"title": "Alternate Draft B", "doc_type": "short_story"},
+        ).json()["bundle"]["work"]["id"]
+        a_before = len(client.get(f"/api/vault/works/{work_id}").json()["bundle"]["sections"])
+        p_a1 = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex", headers=hdr, json={"story_id": sid_first}
+        ).json()
+        p_b1 = client.post(
+            f"/api/vault/works/{work_b}/sync-from-codex", headers=hdr, json={"story_id": sid_first}
+        ).json()
+        p_a2 = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex", headers=hdr, json={"story_id": sid_first}
+        ).json()
+        p_b2 = client.post(
+            f"/api/vault/works/{work_b}/sync-from-codex", headers=hdr, json={"story_id": sid_first}
+        ).json()
+        assert p_a1["created_scenes"] == 0
+        assert p_b1["created_scenes"] == a_before
+        assert p_a2["created_scenes"] == 0 and p_b2["created_scenes"] == 0
+        assert len(p_a2["bundle"]["sections"]) == a_before
+        assert len(p_b2["bundle"]["sections"]) == a_before
