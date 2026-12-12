@@ -65,6 +65,26 @@ def set_vault_entry_canon_tier(
         return decode_row(row) or {}
 
 
+def _section_changed(existing: dict[str, Any], item: dict[str, Any]) -> bool:
+    return any(
+        (
+            bool(existing.get(k, 1)) != bool(item[k])
+            if k == "include_in_edition"
+            else str(existing.get(k) or "") != str(item[k] or "")
+        )
+        for k in (
+            "title",
+            "act_title",
+            "prose",
+            "beat_goal",
+            "pov",
+            "location",
+            "timeline_date",
+            "include_in_edition",
+        )
+    )
+
+
 def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) -> dict[str, Any]:
     """Pull scenes and drafted prose from a Codex Story back into a Vault Work."""
     from codex_app.db import Act, Scene
@@ -73,11 +93,13 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
     from sqlalchemy import select
 
     bundle = host.vault.get_work_bundle(work_id)
-    by_codex_id = {
-        int(sec["codex_scene_id"]): sec
-        for sec in bundle.get("sections") or []
-        if sec.get("codex_scene_id") is not None
-    }
+    active_by_id = {str(s["id"]): s for s in bundle.get("sections") or []}
+    with host.vault._lock:
+        rows = host.vault._conn.execute(
+            "SELECT codex_scene_id, section_id FROM codex_scene_links WHERE story_id=? AND work_id=?",
+            (int(story_id), work_id),
+        ).fetchall()
+    linked = {int(r[0]): str(r[1]) for r in rows}
     with host.codex_sf() as session:
         require_active_story(session, int(story_id), owner_id=host.owner_id, for_update=False)
         acts = {
@@ -108,14 +130,17 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
     updated, created = 0, 0
     for item in pulled:
         sc_id = int(item.pop("codex_scene_id"))
-        if sc_id in by_codex_id:
-            host.vault.update_section(by_codex_id[sc_id]["id"], item)
-            updated += 1
+        sec_id = linked.get(sc_id)
+        if sec_id and sec_id in active_by_id:
+            if _section_changed(active_by_id[sec_id], item):
+                host.vault.update_section(sec_id, item)
+                updated += 1
         else:
             new_sec = host.vault.add_section(work_id, **item)
             with host.vault._lock:
                 host.vault._conn.execute(
-                    "UPDATE sections SET codex_scene_id=? WHERE id=?", (sc_id, new_sec["id"])
+                    "INSERT OR REPLACE INTO codex_scene_links (story_id, codex_scene_id, work_id, section_id) VALUES (?, ?, ?, ?)",
+                    (int(story_id), sc_id, work_id, new_sec["id"]),
                 )
                 host.vault._commit()
             created += 1

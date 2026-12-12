@@ -188,7 +188,8 @@ def _import_one_section(host: MegaAppHost, story_id: int, act_id: int, sec: dict
     unit_id = int(unit["unit_id"])
     with host.vault._lock:
         host.vault._conn.execute(
-            "UPDATE sections SET codex_scene_id=? WHERE id=?", (unit_id, str(sec["id"]))
+            "INSERT OR REPLACE INTO codex_scene_links (story_id, codex_scene_id, work_id, section_id) VALUES (?, ?, ?, ?)",
+            (story_id, unit_id, str(sec["work_id"]), str(sec["id"])),
         )
         host.vault._commit()
     if sw:

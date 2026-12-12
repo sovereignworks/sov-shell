@@ -342,10 +342,15 @@ def ensure_lifecycle_columns(conn: sqlite3.Connection) -> None:
         ("beat_type", "TEXT NOT NULL DEFAULT 'scene'"),
         ("swain_json", "TEXT NOT NULL DEFAULT '{}'"),
         ("include_in_edition", "INTEGER NOT NULL DEFAULT 1"),
-        ("codex_scene_id", "INTEGER"),
     ):
         if col not in s_cols:
             conn.execute(f"ALTER TABLE sections ADD COLUMN {col} {ddl}")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS codex_scene_links ("
+        "story_id INTEGER NOT NULL, codex_scene_id INTEGER NOT NULL, "
+        "work_id TEXT NOT NULL, section_id TEXT NOT NULL, "
+        "PRIMARY KEY (story_id, codex_scene_id))"
+    )
     # Normalize any legacy phase names safely and ensure seeded Saltmarsh work starts at drafting
     for old_p, new_p in LEGACY_PHASE_MAP.items():
         conn.execute("UPDATE works SET phase=? WHERE phase=?", (new_p, old_p))

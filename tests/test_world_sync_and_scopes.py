@@ -161,8 +161,44 @@ def test_vault_canon_tiering_and_identity_safe_codex_pull(tmp_path: Path) -> Non
         same_secs = [s for s in pulled2.json()["bundle"]["sections"] if s["title"] == "Same"]
         assert len(same_secs) == 2
 
-        # Pulling a second time is idempotent (updates by codex_scene_id, creates 0 duplicates).
+        # Pulling a second time is truly idempotent: 0 created, 0 updated, and redo history preserved!
+        assert client.post("/api/vault/undo", headers=hdr, json={"work_id": work_id}).json()["ok"]
+        assert client.post("/api/vault/redo", headers=hdr, json={"work_id": work_id}).json()["ok"]
+        # After undo+redo of the imported scene, pulling again does NOT duplicate it.
         pulled3 = client.post(
             f"/api/vault/works/{work_id}/sync-from-codex", headers=hdr, json={"story_id": sid2}
         )
-        assert pulled3.status_code == 200 and pulled3.json()["created_scenes"] == 0
+        assert pulled3.status_code == 200
+        assert pulled3.json()["created_scenes"] == 0 and pulled3.json()["updated_scenes"] == 0
+
+        # Exporting twice and pulling the FIRST story does NOT duplicate scenes either.
+        sid_first = client.post(f"/api/vault/works/{work_id}/export-to-codex", headers=hdr).json()[
+            "story_id"
+        ]
+        _sid_second = client.post(
+            f"/api/vault/works/{work_id}/export-to-codex", headers=hdr
+        ).json()["story_id"]
+        pull_first = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex",
+            headers=hdr,
+            json={"story_id": sid_first},
+        )
+        assert pull_first.status_code == 200
+        assert pull_first.json()["created_scenes"] == 0 and pull_first.json()["updated_scenes"] == 0
+
+        # Unchanged pull preserves existing redo stack (does not append spurious undo records).
+        client.post(
+            f"/api/vault/works/{work_id}/sections",
+            headers=hdr,
+            json={"title": "Local Draft Only", "prose": "Not in sid_first."},
+        )
+        assert client.post("/api/vault/undo", headers=hdr, json={"work_id": work_id}).json()["ok"]
+        assert client.get(f"/api/vault/works/{work_id}").json()["bundle"]["redo_available"] == 1
+        pull_noop = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex",
+            headers=hdr,
+            json={"story_id": sid_first},
+        )
+        assert pull_noop.status_code == 200
+        assert pull_noop.json()["created_scenes"] == 0 and pull_noop.json()["updated_scenes"] == 0
+        assert client.get(f"/api/vault/works/{work_id}").json()["bundle"]["redo_available"] == 1
