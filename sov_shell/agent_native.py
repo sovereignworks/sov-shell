@@ -7,14 +7,15 @@ import threading
 from collections import deque
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import anyio
 from fastapi import Cookie, FastAPI, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from sov_shell.host import MegaAppHost
+if TYPE_CHECKING:
+    from sov_shell.host import MegaAppHost
 
 _VALID_CODEX_DOCS = frozenset({"novel", "short_story", "article", "essay"})
 _VALID_ENTRY_TYPES = frozenset(
@@ -32,6 +33,29 @@ _VALID_ENTRY_TYPES = frozenset(
         "counterargument",
     }
 )
+
+
+_CODEX_V1_1_COLS: tuple[tuple[str, str, str], ...] = (
+    ("scenes", "provenance", "VARCHAR(32) NOT NULL DEFAULT 'author_stated'"),
+    ("scenes", "provenance_reason", "VARCHAR(400)"),
+    ("scenes", "include_in_edition", "BOOLEAN NOT NULL DEFAULT 1"),
+    ("codex_entries", "provenance", "VARCHAR(32) NOT NULL DEFAULT 'author_stated'"),
+    ("codex_entries", "provenance_reason", "VARCHAR(400)"),
+    ("codex_changesets", "actor_type", "VARCHAR(16) NOT NULL DEFAULT 'human'"),
+    ("codex_changesets", "actor_id", "VARCHAR(80) NOT NULL DEFAULT 'user'"),
+    ("codex_changesets", "transaction_id", "VARCHAR(64)"),
+    ("codex_changesets", "turn_id", "VARCHAR(64)"),
+)
+
+
+def ensure_codex_v1_1_columns(engine: Any) -> None:
+    with engine.begin() as conn:
+        for table, col, ddl in _CODEX_V1_1_COLS:
+            existing = {
+                r[1] for r in conn.exec_driver_sql(f"PRAGMA table_info({table})").fetchall()
+            }
+            if existing and col not in existing:
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
 
 class CommandBody(BaseModel):
@@ -54,8 +78,7 @@ class ShellEventBus:
     """In-process live SSE event bus + shared UI context for SovereignWorks Shell."""
 
     def __init__(self) -> None:
-        self._cond = threading.Condition()
-        self._seq = 0
+        self._cond, self._seq = threading.Condition(), 0
         self._events: deque[dict[str, Any]] = deque(maxlen=200)
         self._ui_state: dict[str, Any] = {
             "active_work_id": None,
@@ -105,7 +128,7 @@ class ShellEventBus:
     def set_ui_state(self, patch: dict[str, Any]) -> dict[str, Any]:
         with self._cond:
             for key in ("active_work_id", "active_studio", "selected_section_id"):
-                if key in patch and patch[key] is not None:
+                if patch.get(key) is not None:
                     self._ui_state[key] = str(patch[key])[:120] or None
             if isinstance(patch.get("active_filters"), dict):
                 self._ui_state["active_filters"] = dict(patch["active_filters"])
@@ -113,10 +136,6 @@ class ShellEventBus:
             snap = dict(self._ui_state)
         self.publish("ui_state_updated", command="shell.set_ui_state", detail=snap)
         return snap
-
-
-def _format_sse(evt: dict[str, Any]) -> str:
-    return f"id: {evt['seq']}\nevent: {evt['event_type']}\ndata: {json.dumps(evt)}\n\n"
 
 
 def _ensure_act(host: MegaAppHost, story_id: int, act_ids: dict[str, int], title: str) -> int:
@@ -180,8 +199,7 @@ def _import_entries(host: MegaAppHost, story_id: int, entries: list[dict[str, An
 
 
 def _import_scrapbook(host: MegaAppHost, story_id: int, items: list[dict[str, Any]]) -> int:
-    fn = host.handlers.get("codex.add_scrapbook_item")
-    if fn is None:
+    if (fn := host.handlers.get("codex.add_scrapbook_item")) is None:
         return 0
     for item in items:
         fn(
@@ -199,8 +217,7 @@ def _import_scrapbook(host: MegaAppHost, story_id: int, items: list[dict[str, An
 def import_vault_work_to_codex(host: MegaAppHost, work_id: str) -> dict[str, Any]:
     """Deterministically import a Vault Work (acts, scenes, prose, bible, scrapbook) into The Infinite Codex."""
     bundle = host.vault.get_work_bundle(work_id)
-    work = bundle["work"]
-    raw_doc = str(work.get("doc_type") or "novel")
+    work, raw_doc = bundle["work"], str(bundle["work"].get("doc_type") or "novel")
     created = host.handlers["codex.create_work"](
         {
             "title": str(work["title"]),
@@ -227,23 +244,15 @@ def import_vault_work_to_codex(host: MegaAppHost, work_id: str) -> dict[str, Any
         )
         for sec in sections
     )
-    imported_entries = _import_entries(host, story_id, bundle.get("entries") or [])
-    imported_scrap = _import_scrapbook(host, story_id, bundle.get("scrapbook") or [])
-    if "codex.save_milestone" in host.handlers:
-        host.handlers["codex.save_milestone"](
-            {
-                "story_id": story_id,
-                "name": "Imported from Vault",
-                "note": f"Source work_id={work_id}",
-            }
-        )
+    if (ms_fn := host.handlers.get("codex.save_milestone")) is not None:
+        ms_fn({"story_id": story_id, "name": "Imported from Vault", "note": f"work_id={work_id}"})
     return {
         "ok": True,
         "work_id": work_id,
         "story_id": story_id,
         "imported_scenes": len(sections),
-        "imported_entries": imported_entries,
-        "imported_scrapbook": imported_scrap,
+        "imported_entries": _import_entries(host, story_id, bundle.get("entries") or []),
+        "imported_scrapbook": _import_scrapbook(host, story_id, bundle.get("scrapbook") or []),
         "word_count": total_words,
     }
 
@@ -256,7 +265,7 @@ async def _stream_shell_events(
         evts = bus.since(cursor)
         for evt in evts:
             cursor = int(evt["seq"])
-            yield _format_sse(evt)
+            yield f"id: {evt['seq']}\nevent: {evt['event_type']}\ndata: {json.dumps(evt)}\n\n"
         if not evts:
             yield ": keepalive\n\n"
         if once or await request.is_disconnected():
@@ -276,12 +285,11 @@ def _register_command_routes(
     @app.get("/api/commands")
     def list_commands(sov_shell_session: str | None = Cookie(default=None)) -> dict[str, Any]:
         check_session(sov_shell_session)
-        tools = sorted(set(host.handlers) | set(host.pack.tools))
         return {
             "ok": True,
             "commands": [
-                {"name": name, "description": getattr(host.pack.tools.get(name), "description", "")}
-                for name in tools
+                {"name": n, "description": getattr(host.pack.tools.get(n), "description", "")}
+                for n in sorted(set(host.handlers) | set(host.pack.tools))
             ],
         }
 

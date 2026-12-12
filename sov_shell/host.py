@@ -37,6 +37,7 @@ from sov_shell.acp_bridge import (
     run_local_qwen_turn,
     run_subscription_acp_turn,
 )
+from sov_shell.agent_native import ensure_codex_v1_1_columns
 from sov_shell.bridge import AppBridgeRegistry
 from sov_shell.coach import run_coach_pro_turn
 from sov_shell.plugins import load_pack_metadata
@@ -173,9 +174,9 @@ class MegaAppHost:
         self.router = router or load_router_config(cfg_path)
         self._allowed_lanes = ALLOWED_LANES | frozenset(self.router.subscription_lanes)
 
-        codex_url = f"sqlite:///{self.data_dir / 'codex.sqlite'}"
-        self.codex_engine = codex_db.make_engine(codex_url)
+        self.codex_engine = codex_db.make_engine(f"sqlite:///{self.data_dir / 'codex.sqlite'}")
         codex_db.Base.metadata.create_all(self.codex_engine)
+        ensure_codex_v1_1_columns(self.codex_engine)
         self.codex_sf = codex_db.make_session_factory(self.codex_engine)
         self.owner_id, self.default_story_id = (
             _seed_demo_novel(self.codex_sf) if seed_demo else (1, 0)
@@ -227,18 +228,21 @@ class MegaAppHost:
         if scope.startswith("book:"):
             return self._codex_verify(changeset_id, scope)
         if scope == "cover:new":
-            # Strictly verify only a cover.create_project changeset (never arbitrary cover edits).
             with self.cover_store._lock:
-                row = self.cover_store.changesets.conn.execute(
-                    "SELECT 1 FROM agent_changesets WHERE changeset_id=? AND tool_name='cover.create_project' AND status='applied'",
-                    (changeset_id,),
-                ).fetchone()
-                return row is not None
+                return (
+                    self.cover_store.changesets.conn.execute(
+                        "SELECT 1 FROM agent_changesets WHERE changeset_id=? AND tool_name='cover.create_project' AND status='applied'",
+                        (changeset_id,),
+                    ).fetchone()
+                    is not None
+                )
         if scope.startswith("cover:"):
             return self.cover_store.changesets.verify_applied(changeset_id, scope)
-        if scope.startswith("release:"):
-            return self.pub_store.verify_applied(changeset_id, scope)
-        return False
+        return (
+            self.pub_store.verify_applied(changeset_id, scope)
+            if scope.startswith("release:")
+            else False
+        )
 
     def _coach_pro_enabled(self) -> bool:
         return bool(self.coach_cfg[0] and self.coach_cfg[1] and Path(self.coach_cfg[1]).is_file())

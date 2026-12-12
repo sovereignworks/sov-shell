@@ -187,3 +187,29 @@ def test_generic_command_proposal_and_vault_to_codex_roundtrip(tmp_path: Path) -
         assert "Lantern light glinted off the wet steel rails" in joined
         assert "Cold wind swept off Lake Erie" in joined
         assert "Planning only" not in joined
+
+
+def test_legacy_codex_sqlite_auto_upgrades_v1_1_columns(tmp_path: Path) -> None:
+    import sqlite3
+
+    ddir = tmp_path / "legacy_shell"
+    ddir.mkdir()
+    with sqlite3.connect(ddir / "codex.sqlite") as conn:
+        conn.executescript(
+            """
+            CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, display_name TEXT, created_at DATETIME);
+            CREATE TABLE stories (id INTEGER PRIMARY KEY, owner_id INTEGER, doc_type TEXT DEFAULT 'novel', title TEXT, genre TEXT, target_word_count INTEGER, plot_casting_json TEXT DEFAULT '{}', outline_framework_json TEXT, framework TEXT DEFAULT 'custom', archived BOOLEAN DEFAULT 0, created_at DATETIME, updated_at DATETIME);
+            CREATE TABLE acts (id INTEGER PRIMARY KEY, story_id INTEGER, title TEXT, act_kind TEXT, structural_role TEXT, description TEXT, target_pct FLOAT, target_word_count INTEGER, relative_time_label TEXT, position INTEGER);
+            CREATE TABLE outline_subsections (id INTEGER PRIMARY KEY, act_id INTEGER, title TEXT, description TEXT, target_pct FLOAT, target_word_count INTEGER, position INTEGER);
+            CREATE TABLE scenes (id INTEGER PRIMARY KEY, act_id INTEGER, story_id INTEGER, title TEXT, subsection_id INTEGER, target_word_count INTEGER, beat_target TEXT, position INTEGER, creation_key TEXT, status TEXT DEFAULT 'outlined', flashback BOOLEAN DEFAULT 0, day_number INTEGER, timeline_date TEXT, story_time_minutes INTEGER, duration_minutes INTEGER, viewpoint_character_id INTEGER, setting_location_id INTEGER, time_of_day TEXT, person TEXT, tense TEXT, target_emotion TEXT, viewpoint_name TEXT, setting_name TEXT, setting_notes TEXT, goal TEXT, conflict TEXT, disaster TEXT, sequel_emotion TEXT, sequel_thought TEXT, sequel_decision TEXT, sequel_action TEXT, beat_summary TEXT, notes TEXT, scene_prose_json TEXT DEFAULT '{"type":"doc","content":[{"type":"paragraph"}]}', sequel_prose_json TEXT DEFAULT '{"type":"doc","content":[{"type":"paragraph"}]}', word_count INTEGER DEFAULT 0, prose_version INTEGER DEFAULT 1);
+            CREATE TABLE codex_entries (id INTEGER PRIMARY KEY, story_id INTEGER, truth_mode TEXT DEFAULT 'fictional_canon', entry_type TEXT, name TEXT, summary TEXT DEFAULT '', attributes_json TEXT DEFAULT '{}', sources_json TEXT DEFAULT '[]', timeline_date TEXT, tags_json TEXT DEFAULT '[]', created_at DATETIME, updated_at DATETIME);
+            CREATE TABLE codex_changesets (id INTEGER PRIMARY KEY, changeset_id TEXT UNIQUE, story_id INTEGER, kind TEXT DEFAULT 'story_meta', actor TEXT DEFAULT 'user', tool_name TEXT DEFAULT '', summary TEXT DEFAULT '', status TEXT DEFAULT 'applied', old_values_json TEXT DEFAULT '{}', new_values_json TEXT DEFAULT '{}', created_at DATETIME, updated_at DATETIME);
+            """
+        )
+    app = create_app(data_dir=ddir)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        assert client.get("/").status_code == 200
+        sid = app.state.host.default_story_id
+        story = app.state.host.handlers["codex.get_story"]({"story_id": sid})
+        assert story["story_id"] == sid
+        assert story["units"][0]["provenance"] == "author_stated"
