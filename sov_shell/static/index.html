@@ -147,6 +147,12 @@
   .modal { background: var(--surface); border-radius: 14px; border: 1px solid var(--border); max-width: 560px; width: 100%; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.22); max-height: 85vh; overflow-y: auto; }
   .modal h3 { margin: 0 0 12px; font-size: 17px; }
   .plugin-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  .live-banner { background: var(--warn-soft); border: 1px solid #fde68a; color: #92400e; border-radius: 9px; padding: 7px 11px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+  .edition-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none; }
+  .edition-toggle input { width: auto; margin: 0; }
+  .diff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+  .diff-col { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 11.5px; white-space: pre-wrap; max-height: 120px; overflow-y: auto; }
+  @media (max-width: 640px) { .diff-grid { grid-template-columns: 1fr; } }
   .mobile-nav { display: none; }
 
   @media (max-width: 960px) {
@@ -171,6 +177,7 @@
     <span id="draftPill" class="pill dark hidden">Draft 1</span>
   </div>
   <div class="top-right">
+    <span id="liveSyncPill" class="pill" title="Live synchronization with external MCP/CLI agents">○ Syncing</span>
     <button id="btnUndo" type="button" title="Undo last change">↶ Undo</button>
     <button id="btnRedo" type="button" title="Redo">↷</button>
     <button id="approvalBadge" class="pill ok" type="button">0 Pending</button>
@@ -355,9 +362,20 @@
               <strong style="font-size:12px;">Cutting Room Floor</strong>
               <div id="scrapList" class="small muted" style="margin-top:4px;"></div>
             </div>
+            <div style="border-top:1px solid var(--border);padding-top:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <strong style="font-size:12px;">Codex Engine</strong>
+                <button id="btnCodexSyncModal" class="soft" type="button" style="padding:2px 7px;font-size:11px;">Sync &amp; AI Undo</button>
+              </div>
+              <div id="codexSyncMini" class="small muted">Not synced to Codex yet</div>
+            </div>
           </aside>
 
           <div id="codexMainPane">
+            <div id="externalUpdateBanner" class="live-banner hidden">
+              <span>External agent updated this work while you have unsaved edits.</span>
+              <button id="btnApplyExternalRefresh" type="button">Save &amp; Refresh</button>
+            </div>
             <!-- Stage 1 Vision Review -->
             <div id="panePrewriting" class="paper hidden">
               <h2 style="font-family:Georgia,serif;margin:0 0 12px;">Stage 1: Vision &amp; Story Basics</h2>
@@ -427,6 +445,10 @@
                   <div class="field"><label>Locale</label><input id="swLoc" /></div>
                   <div class="field"><label>Day #</label><input id="swDay" type="number" /></div>
                   <div class="field"><label>Timeline Date</label><input id="swDate" placeholder="e.g. 1923-05-14" /></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                  <label class="edition-toggle"><input id="swIncludeEdition" type="checkbox" checked /><span>Include in Reader Edition (EPUB / KDP Print)</span></label>
+                  <span id="swEditionHint" class="small muted">Included in compiled manuscript</span>
                 </div>
               </div>
             </div>
@@ -581,8 +603,42 @@ const STAGE_LABELS = {
 };
 const state = {
   home: null, status: null, bundle: null, activeWorkId: null, activeSectionId: null,
-  showBible: false, focusMode: false, proseDirty: false, chatsByWork: {}, selectedLane: "qwen-aule-local"
+  showBible: false, focusMode: false, proseDirty: false, swainDirty: false,
+  chatsByWork: {}, selectedLane: "qwen-aule-local", lastUiStateKey: "", codexStoryByWork: {}
 };
+try { state.codexStoryByWork = JSON.parse(localStorage.getItem("sov_codex_story_map") || "{}") || {}; } catch {}
+
+function saveCodexStoryMap() {
+  try { localStorage.setItem("sov_codex_story_map", JSON.stringify(state.codexStoryByWork)); } catch {}
+}
+
+function setSwainDirty(flag) {
+  state.swainDirty = Boolean(flag);
+  const btn = document.getElementById("btnSaveSwain");
+  if (btn) btn.textContent = state.swainDirty ? "Save Card *" : "Save Card";
+}
+
+function hasUnsavedEdits() {
+  return state.proseDirty || state.swainDirty;
+}
+
+function hideExternalBanner() {
+  const b = document.getElementById("externalUpdateBanner");
+  if (b) b.classList.add("hidden");
+}
+
+function syncUiState() {
+  const stage = state.bundle && state.bundle.lifecycle ? state.bundle.lifecycle.current_stage : "home";
+  const payload = {
+    active_work_id: state.activeWorkId || "",
+    active_studio: state.activeWorkId ? (state.showBible ? "bible" : stage) : "home",
+    selected_section_id: state.activeSectionId || ""
+  };
+  const key = JSON.stringify(payload);
+  if (key === state.lastUiStateKey) return;
+  state.lastUiStateKey = key;
+  apiMut("PUT", "/api/ui-state", payload).catch(() => undefined);
+}
 
 function setProseDirty(flag) {
   state.proseDirty = Boolean(flag);
@@ -794,12 +850,16 @@ async function loadHome() {
 
 function showHome() {
   state.activeWorkId = null;
+  state.activeSectionId = null;
+  setSwainDirty(false);
+  hideExternalBanner();
   document.getElementById("workSelect").value = "";
   document.getElementById("draftPill").classList.add("hidden");
   document.getElementById("btnToggleRail").classList.add("hidden");
   document.getElementById("viewOnboarding").classList.add("hidden");
   document.getElementById("viewStudioShell").classList.add("hidden");
   document.getElementById("viewHome").classList.remove("hidden");
+  syncUiState();
   loadHome();
 }
 
@@ -823,7 +883,9 @@ async function openWork(workId) {
     });
   }
   document.getElementById("workSelect").value = workId;
+  hideExternalBanner();
   renderActiveView();
+  syncUiState();
 }
 
 function renderActiveView() {
@@ -966,9 +1028,10 @@ function renderWorkspace(b) {
     return `<div class="act-head"><span>${esc(act)}</span><span>${aSecs.length}</span></div>` + chaps.map(ch =>
       `<div class="chap-head">${esc(ch)}</div>` + aSecs.filter(s => (s.chapter_title || "Chapter 1") === ch).map(s => {
         seq += 1;
+        const excluded = s.include_in_edition === 0 || s.include_in_edition === false;
         return `<div class="list-item ${s.id === state.activeSectionId ? "active" : ""}" data-sid="${esc(s.id)}">
           <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>S${String(seq).padStart(2, "0")}</strong> ${esc(s.title)}</span>
-          <span class="small muted">${s.word_count}w</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">${excluded ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Note</span>` : ""}<span class="small muted">${s.word_count}w</span></span>
         </div>`;
       }).join("")
     ).join("");
@@ -994,6 +1057,8 @@ function renderWorkspace(b) {
     state.bundle = r.bundle; renderActiveView();
   }));
   document.getElementById("scrapList").innerHTML = (b.scrapbook || []).slice(0, 6).map(it => `<div style="padding:3px 0;">• ${esc(it.title)}</div>`).join("") || "Empty — cut scenes stay safe here.";
+  const mappedSid = state.codexStoryByWork[w.id];
+  document.getElementById("codexSyncMini").textContent = mappedSid ? `Synced · Codex Story #${mappedSid}` : "Not synced to Codex yet";
 
   // Toggle center pane inside Codex
   document.getElementById("paneBible").classList.toggle("hidden", !state.showBible);
@@ -1040,6 +1105,10 @@ function renderWorkspace(b) {
     document.getElementById("swLoc").value = activeSec.location || "";
     document.getElementById("swDay").value = sw.day_number || "";
     document.getElementById("swDate").value = activeSec.timeline_date || "";
+    const inc = activeSec.include_in_edition !== 0 && activeSec.include_in_edition !== false;
+    document.getElementById("swIncludeEdition").checked = inc;
+    document.getElementById("swEditionHint").textContent = inc ? "Included in compiled manuscript" : "Planning note only — excluded from EPUB / Print";
+    setSwainDirty(false);
 
     // Drafting pane
     document.getElementById("secTitle").value = activeSec.title || "";
@@ -1076,6 +1145,7 @@ function renderWorkspace(b) {
   document.getElementById("pSeries").value = w.series_name || "";
   document.getElementById("pBlurb").value = w.blurb || "";
   renderChatInto("chatFeed");
+  syncUiState();
 }
 
 async function sendCoachMessage(rawText, feedId) {
@@ -1281,14 +1351,24 @@ document.getElementById("swBeatType").addEventListener("change", e => {
   document.getElementById("swSequelFields").classList.toggle("hidden", !isSeq);
 });
 
-document.getElementById("btnSaveSwain").addEventListener("click", async () => {
-  if (!state.activeSectionId) return;
+document.getElementById("swIncludeEdition").addEventListener("change", e => {
+  document.getElementById("swEditionHint").textContent = e.target.checked ? "Included in compiled manuscript" : "Planning note only — excluded from EPUB / Print";
+  setSwainDirty(true);
+});
+["swTitle", "swAct", "swChap", "swGoalSum", "swGoal", "swConflict", "swDisaster", "swEmotion", "swThought", "swDecision", "swAction", "swPov", "swLoc", "swDay", "swDate", "swBeatType"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("input", () => setSwainDirty(true));
+});
+
+async function flushDirtySwain(force = false) {
+  if ((!state.swainDirty && !force) || !state.activeSectionId || !state.bundle) return false;
   const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
     patch: {
       title: document.getElementById("swTitle").value.trim(), act_title: document.getElementById("swAct").value.trim(),
       chapter_title: document.getElementById("swChap").value.trim(), beat_goal: document.getElementById("swGoalSum").value,
       beat_type: document.getElementById("swBeatType").value, pov: document.getElementById("swPov").value,
       location: document.getElementById("swLoc").value, timeline_date: document.getElementById("swDate").value.trim(),
+      include_in_edition: document.getElementById("swIncludeEdition").checked,
       swain: {
         goal: document.getElementById("swGoal").value, conflict: document.getElementById("swConflict").value,
         disaster: document.getElementById("swDisaster").value, emotion: document.getElementById("swEmotion").value,
@@ -1297,7 +1377,13 @@ document.getElementById("btnSaveSwain").addEventListener("click", async () => {
       }
     }
   });
-  state.bundle = r.bundle; renderActiveView();
+  state.bundle = r.bundle;
+  setSwainDirty(false);
+  return true;
+}
+
+document.getElementById("btnSaveSwain").addEventListener("click", async () => {
+  if (await flushDirtySwain(true)) renderActiveView();
 });
 
 async function addNewBeat(btype) {
@@ -1421,7 +1507,173 @@ document.getElementById("mTabRail").addEventListener("click", () => {
   document.getElementById("mTabRail").classList.add("primary"); document.getElementById("mTabCanvas").classList.remove("primary");
 });
 
+document.getElementById("btnApplyExternalRefresh").addEventListener("click", async () => {
+  if (state.proseDirty) await flushDirtyProse();
+  if (state.swainDirty) await flushDirtySwain();
+  hideExternalBanner();
+  if (state.activeWorkId) await openWork(state.activeWorkId);
+});
+
+async function runShellCommand(name, args, scope) {
+  const res = await apiMut("POST", `/api/commands/${encodeURIComponent(name)}`, { arguments: args || {}, scope: scope || "" });
+  if (res.gateway && res.gateway.ok === false) {
+    throw new Error(res.gateway.error || res.gateway.detail || `Command ${name} blocked or failed`);
+  }
+  return (res.gateway && res.gateway.result) || res.gateway || res;
+}
+
+async function renderCodexActivity(storyId, preservedEdits) {
+  const area = document.getElementById("codexActivityArea");
+  if (!area) return;
+  if (!storyId) {
+    area.innerHTML = `<p class="small muted">Sync this work to The Infinite Codex engine or pick an existing Codex story above to inspect AI transactions and Pre-AI safety snapshots.</p>`;
+    return;
+  }
+  area.innerHTML = `<p class="small muted">Loading Codex story #${esc(storyId)}...</p>`;
+  try {
+    const scope = `book:${storyId}`;
+    const [story, snapRes] = await Promise.all([
+      runShellCommand("codex.get_story", { story_id: Number(storyId) }, scope),
+      runShellCommand("codex.list_snapshots", { story_id: Number(storyId) }, scope)
+    ]);
+    const history = Array.isArray(story.history) ? story.history : [];
+    const snaps = Array.isArray(snapRes.snapshots) ? snapRes.snapshots : [];
+    const groupMap = new Map();
+    for (const item of history) {
+      if (item.status !== "applied" || item.actor_type !== "agent") continue;
+      const rawId = item.transaction_id || item.turn_id || item.changeset_id;
+      const key = item.transaction_id ? `tx:${item.transaction_id}` : `turn:${rawId}`;
+      const cur = groupMap.get(key);
+      if (cur) { cur.count += 1; cur.ids.push(item.changeset_id); }
+      else groupMap.set(key, { key, txId: String(rawId), ids: [item.changeset_id], actor: item.actor_id || item.actor || "agent", count: 1, summary: item.summary || item.tool_name || "AI edit" });
+    }
+    const groups = [...groupMap.values()];
+    const preservedHtml = (preservedEdits && preservedEdits.length) ? `
+      <div class="card" style="padding:10px;border-color:#fde68a;background:var(--warn-soft);">
+        <strong style="font-size:12.5px;">Preserved Human Edits (${preservedEdits.length})</strong>
+        ${preservedEdits.map(p => `
+          <div style="margin-top:6px;">
+            <div style="font-size:12px;"><strong>${esc(p.title || "Scene")}</strong> · <span class="muted">${esc(p.reason || "Human edit preserved")}</span></div>
+            <div class="diff-grid">
+              <div class="diff-col"><strong>AI wrote:</strong>\n${esc(p.agent_after_text || "(empty)")}</div>
+              <div class="diff-col"><strong>Kept your text:</strong>\n${esc(p.current_text || "(empty)")}</div>
+            </div>
+          </div>`).join("")}
+      </div>` : "";
+    const txHtml = groups.length ? groups.map((g, idx) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+        <div style="min-width:0;">
+          <div style="font-size:12.5px;"><strong>${esc(g.actor)}</strong> · #${esc(g.txId)} · ${g.count} change${g.count === 1 ? "" : "s"}</div>
+          <div class="small muted">${esc(g.summary)}</div>
+        </div>
+        <button type="button" class="soft" data-sel-undo="${idx}" aria-label="${esc(`Undo AI #${g.txId}: ${g.summary}`)}">Undo AI (Keep My Edits)</button>
+      </div>`).join("") : `<p class="small muted">No applied agent transactions on Story #${esc(storyId)} yet.</p>`;
+    const snapHtml = snaps.length ? snaps.slice(0, 6).map(sn => `
+      <div class="small" style="padding:4px 0;border-bottom:1px solid var(--surface-2);">
+        <strong>${esc(sn.label || "Pre-AI Snapshot")}</strong> · Scene #${esc(sn.scene_id)} · ${esc(sn.word_count)}w (v${esc(sn.prose_version)})
+      </div>`).join("") : `<p class="small muted">No Pre-AI safety snapshots yet.</p>`;
+    area.innerHTML = `
+      <div class="small muted" style="margin-bottom:8px;">Story #${esc(storyId)}: <strong>${esc(story.title || "")}</strong> · ${(story.units || []).length} scenes · ${history.length} changesets</div>
+      ${preservedHtml}
+      <div style="margin-bottom:10px;"><strong style="font-size:13px;">AI Transactions (Selective Undo)</strong>${txHtml}</div>
+      <div><strong style="font-size:13px;">Before-AI Safety Snapshots (${snaps.length})</strong>${snapHtml}</div>`;
+    area.querySelectorAll("[data-sel-undo]").forEach(btn => btn.addEventListener("click", async () => {
+      const g = groups[Number(btn.dataset.selUndo)];
+      if (!g) return;
+      btn.disabled = true;
+      try {
+        const undoRes = await runShellCommand("codex.selective_undo", { story_id: Number(storyId), changeset_ids: g.ids, mode: "selective" }, scope);
+        await renderCodexActivity(storyId, undoRes.preserved_human_edits || []);
+      } catch (err) { btn.disabled = false; alert(err.message); }
+    }));
+  } catch (err) {
+    area.innerHTML = `<div class="diag warning">${esc(err.message)}</div>`;
+  }
+}
+
+document.getElementById("btnCodexSyncModal").addEventListener("click", async () => {
+  if (!state.activeWorkId || !state.bundle) return;
+  const wid = state.activeWorkId;
+  showModal(`
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+      <h3 style="margin:0;">Codex Engine Sync &amp; AI Selective Undo</h3>
+      <button type="button" onclick="closeModal()">Close</button>
+    </div>
+    <p class="small muted" style="margin-top:0;">Sync your Vault work into The Infinite Codex command engine for external MCP/CLI agents, inspect Pre-AI safety snapshots, or selectively undo AI transactions while preserving your human edits.</p>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+      <button id="btnExportToCodex" class="primary" type="button">Sync Current Work to Codex</button>
+      <select id="codexStorySelect" style="width:auto;min-width:190px;flex:1;" aria-label="Codex Story"></select>
+    </div>
+    <div id="codexSyncMsg" class="small muted" style="margin-bottom:10px;"></div>
+    <div id="codexActivityArea"></div>`);
+  const sel = document.getElementById("codexStorySelect");
+  const msg = document.getElementById("codexSyncMsg");
+  async function loadStories(preferredId) {
+    try {
+      const res = await runShellCommand("codex.list_stories", {}, "");
+      const stories = Array.isArray(res.stories) ? res.stories : [];
+      const chosen = preferredId || state.codexStoryByWork[wid] || (stories[0] && stories[0].story_id) || "";
+      sel.innerHTML = `<option value="">-- Select Codex Story --</option>` + stories.map(s => `<option value="${esc(s.story_id)}" ${String(s.story_id) === String(chosen) ? "selected" : ""}>#${esc(s.story_id)} · ${esc(s.title)}</option>`).join("");
+      await renderCodexActivity(chosen, []);
+    } catch (err) { msg.textContent = err.message; }
+  }
+  sel.addEventListener("change", () => {
+    if (sel.value) { state.codexStoryByWork[wid] = Number(sel.value); saveCodexStoryMap(); }
+    renderCodexActivity(sel.value, []);
+  });
+  document.getElementById("btnExportToCodex").addEventListener("click", async () => {
+    msg.textContent = "Syncing Vault work to Codex engine...";
+    try {
+      await flushDirtyProse();
+      const res = await apiMut("POST", `/api/vault/works/${encodeURIComponent(wid)}/export-to-codex`, {});
+      state.codexStoryByWork[wid] = res.story_id;
+      saveCodexStoryMap();
+      document.getElementById("codexSyncMini").textContent = `Synced · Codex Story #${res.story_id}`;
+      msg.textContent = `Synced to Codex Story #${res.story_id} (${res.imported_scenes} scenes, ${res.word_count} words).`;
+      await loadStories(res.story_id);
+    } catch (err) { msg.textContent = err.message; }
+  });
+  await loadStories();
+});
+
+function connectShellEvents() {
+  const pill = document.getElementById("liveSyncPill");
+  if (typeof EventSource === "undefined") {
+    if (pill) { pill.textContent = "○ Offline"; pill.className = "pill"; }
+    return;
+  }
+  let refreshTimer = null;
+  let refreshing = false;
+  const es = new EventSource("/api/events");
+  es.onopen = () => { if (pill) { pill.textContent = "● Live Sync"; pill.className = "pill ok"; } };
+  es.onerror = () => { if (pill) { pill.textContent = "○ Reconnecting"; pill.className = "pill warn"; } };
+  const onExternal = () => {
+    if (pill) { pill.textContent = "● Live Sync"; pill.className = "pill ok"; }
+    if (hasUnsavedEdits()) {
+      const banner = document.getElementById("externalUpdateBanner");
+      if (banner) banner.classList.remove("hidden");
+      return;
+    }
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async () => {
+      if (refreshing || hasUnsavedEdits()) return;
+      refreshing = true;
+      try {
+        if (state.activeWorkId) {
+          const fresh = await apiGet(`/api/vault/works/${encodeURIComponent(state.activeWorkId)}`);
+          if (!hasUnsavedEdits()) { state.bundle = fresh.bundle; renderActiveView(); }
+        } else {
+          await loadHome();
+        }
+      } catch {} finally { refreshing = false; }
+    }, 250);
+  };
+  es.addEventListener("command_executed", onExternal);
+  es.addEventListener("vault_imported_to_codex", onExternal);
+}
+
 loadHome();
+connectShellEvents();
 </script>
 </body>
 </html>
