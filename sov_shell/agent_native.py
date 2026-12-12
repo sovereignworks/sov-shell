@@ -1,0 +1,377 @@
+"""Agent-Native Shell Layer: generic Command Bus + dry-run previews, SSE live sync, UI state, Vault->Codex sync."""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections import deque
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import Cookie, FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from sov_shell.host import MegaAppHost
+
+_VALID_CODEX_DOCS = frozenset({"novel", "short_story", "article", "essay"})
+_VALID_ENTRY_TYPES = frozenset(
+    {
+        "source",
+        "fact",
+        "event",
+        "character",
+        "location",
+        "item",
+        "faction",
+        "world_rule",
+        "claim",
+        "quote",
+        "counterargument",
+    }
+)
+
+
+class CommandBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    scope: str = ""
+    lane: str = "qwen-aule-local"
+    dry_run: bool = False
+
+
+class UIStateBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    active_work_id: str | None = None
+    active_studio: str | None = None
+    selected_section_id: str | None = None
+    active_filters: dict[str, Any] | None = None
+
+
+class ShellEventBus:
+    """In-process live SSE event bus + shared UI context for SovereignWorks Shell."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._seq = 0
+        self._events: deque[dict[str, Any]] = deque(maxlen=200)
+        self._ui_state: dict[str, Any] = {
+            "active_work_id": None,
+            "active_studio": "write",
+            "selected_section_id": None,
+            "active_filters": {},
+            "updated_at": None,
+        }
+
+    def publish(
+        self,
+        event_type: str,
+        *,
+        command: str = "",
+        scope: str = "",
+        detail: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        with self._cond:
+            self._seq += 1
+            evt = {
+                "seq": self._seq,
+                "event_type": event_type,
+                "command": command,
+                "scope": scope,
+                "detail": dict(detail or {}),
+                "ts": datetime.now(UTC).isoformat(),
+            }
+            self._events.append(evt)
+            self._cond.notify_all()
+            return evt
+
+    def since(self, since_seq: int = 0) -> list[dict[str, Any]]:
+        with self._cond:
+            return [dict(e) for e in self._events if int(e["seq"]) > since_seq]
+
+    def wait_for(self, since_seq: int, timeout_s: float = 15.0) -> list[dict[str, Any]]:
+        with self._cond:
+            if not (evts := [dict(e) for e in self._events if int(e["seq"]) > since_seq]):
+                self._cond.wait(timeout=max(0.05, timeout_s))
+                evts = [dict(e) for e in self._events if int(e["seq"]) > since_seq]
+            return evts
+
+    def get_ui_state(self) -> dict[str, Any]:
+        with self._cond:
+            return dict(self._ui_state)
+
+    def set_ui_state(self, patch: dict[str, Any]) -> dict[str, Any]:
+        with self._cond:
+            for key in ("active_work_id", "active_studio", "selected_section_id"):
+                if key in patch and patch[key] is not None:
+                    self._ui_state[key] = str(patch[key])[:120] or None
+            if isinstance(patch.get("active_filters"), dict):
+                self._ui_state["active_filters"] = dict(patch["active_filters"])
+            self._ui_state["updated_at"] = datetime.now(UTC).isoformat()
+            snap = dict(self._ui_state)
+        self.publish("ui_state_updated", command="shell.set_ui_state", detail=snap)
+        return snap
+
+
+def _format_sse(evt: dict[str, Any]) -> str:
+    return f"id: {evt['seq']}\nevent: {evt['event_type']}\ndata: {json.dumps(evt)}\n\n"
+
+
+def _ensure_act(host: MegaAppHost, story_id: int, act_ids: dict[str, int], title: str) -> int:
+    if title not in act_ids:
+        created = host.handlers["codex.add_section"]({"story_id": story_id, "title": title})
+        act_ids[title] = int(created["section_id"])
+    return act_ids[title]
+
+
+def _import_one_section(host: MegaAppHost, story_id: int, act_id: int, sec: dict[str, Any]) -> int:
+    sw = sec.get("swain") if isinstance(sec.get("swain"), dict) else {}
+    unit = host.handlers["codex.add_unit"](
+        {
+            "story_id": story_id,
+            "section_id": act_id,
+            "title": str(sec.get("title") or "Untitled Scene"),
+            "timeline_date": sec.get("timeline_date") or None,
+            "viewpoint_name": sec.get("pov") or None,
+            "setting_name": sec.get("location") or None,
+            "beat_summary": sec.get("beat_goal") or None,
+            "goal": sw.get("goal") or None,
+            "conflict": sw.get("conflict") or None,
+            "disaster": sw.get("disaster") or None,
+            "include_in_edition": sec.get("include_in_edition", True) is not False,
+            "actor_type": "human",
+            "actor_id": "vault-import",
+        }
+    )
+    prose = str(sec.get("prose") or "").strip()
+    if not prose:
+        return 0
+    wr = host.handlers["codex.write_unit_prose"](
+        {
+            "story_id": story_id,
+            "unit_id": int(unit["unit_id"]),
+            "prose_text": prose,
+            "actor_type": "human",
+            "actor_id": "vault-import",
+        }
+    )
+    return int(wr.get("word_count") or 0)
+
+
+def _import_entries(host: MegaAppHost, story_id: int, entries: list[dict[str, Any]]) -> int:
+    for ent in entries:
+        etype = str(ent.get("entry_type") or "fact")
+        host.handlers["codex.upsert_entry"](
+            {
+                "story_id": story_id,
+                "truth_mode": str(ent.get("truth_mode") or "fictional_canon"),
+                "entry_type": etype if etype in _VALID_ENTRY_TYPES else "fact",
+                "name": str(ent.get("name") or "Untitled"),
+                "summary": str(ent.get("summary") or ""),
+                "timeline_date": ent.get("timeline_date") or None,
+                "sources": list(ent.get("sources") or []),
+                "actor_type": "human",
+                "actor_id": "vault-import",
+            }
+        )
+    return len(entries)
+
+
+def _import_scrapbook(host: MegaAppHost, story_id: int, items: list[dict[str, Any]]) -> int:
+    fn = host.handlers.get("codex.add_scrapbook_item")
+    if fn is None:
+        return 0
+    for item in items:
+        fn(
+            {
+                "story_id": story_id,
+                "title": str(item.get("title") or "Untitled Note"),
+                "content": str(item.get("content") or ""),
+                "kind": str(item.get("kind") or "idea"),
+                "source_ref": str(item.get("source_ref") or ""),
+            }
+        )
+    return len(items)
+
+
+def import_vault_work_to_codex(host: MegaAppHost, work_id: str) -> dict[str, Any]:
+    """Deterministically import a Vault Work (acts, scenes, prose, bible, scrapbook) into The Infinite Codex."""
+    bundle = host.vault.get_work_bundle(work_id)
+    work = bundle["work"]
+    raw_doc = str(work.get("doc_type") or "novel")
+    created = host.handlers["codex.create_work"](
+        {
+            "title": str(work["title"]),
+            "doc_type": raw_doc if raw_doc in _VALID_CODEX_DOCS else "novel",
+            "genre": str(work.get("genre") or "") or None,
+            "target_word_count": int(work.get("target_words") or 0) or None,
+            "actor_type": "human",
+            "actor_id": "vault-import",
+        }
+    )
+    story_id = int(created["story_id"])
+    act_ids: dict[str, int] = (
+        {"Act I": int(created["sections"][0]["section_id"])} if created.get("sections") else {}
+    )
+    sections = bundle.get("sections") or []
+    total_words = sum(
+        _import_one_section(
+            host,
+            story_id,
+            _ensure_act(
+                host, story_id, act_ids, str(sec.get("act_title") or "Act I").strip() or "Act I"
+            ),
+            sec,
+        )
+        for sec in sections
+    )
+    imported_entries = _import_entries(host, story_id, bundle.get("entries") or [])
+    imported_scrap = _import_scrapbook(host, story_id, bundle.get("scrapbook") or [])
+    if "codex.save_milestone" in host.handlers:
+        host.handlers["codex.save_milestone"](
+            {
+                "story_id": story_id,
+                "name": "Imported from Vault",
+                "note": f"Source work_id={work_id}",
+            }
+        )
+    return {
+        "ok": True,
+        "work_id": work_id,
+        "story_id": story_id,
+        "imported_scenes": len(sections),
+        "imported_entries": imported_entries,
+        "imported_scrapbook": imported_scrap,
+        "word_count": total_words,
+    }
+
+
+def _stream_shell_events(bus: ShellEventBus, since_seq: int, once: bool) -> Iterator[str]:
+    evts = bus.since(since_seq)
+    if not evts and not once:
+        evts = bus.wait_for(since_seq, timeout_s=15.0)
+    if not evts:
+        yield ": keepalive\n\n"
+        return
+    for evt in evts:
+        yield _format_sse(evt)
+
+
+def _register_command_routes(
+    app: FastAPI,
+    host: MegaAppHost,
+    bus: ShellEventBus,
+    *,
+    check_session: Any,
+    check_mutation: Any,
+    run_or_http: Any,
+) -> None:
+    @app.get("/api/commands")
+    def list_commands(sov_shell_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+        check_session(sov_shell_session)
+        tools = sorted(set(host.handlers) | set(host.pack.tools))
+        return {
+            "ok": True,
+            "commands": [
+                {"name": name, "description": getattr(host.pack.tools.get(name), "description", "")}
+                for name in tools
+            ],
+        }
+
+    @app.post("/api/commands/{command_name}")
+    def exec_command(
+        command_name: str,
+        body: CommandBody,
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_mutation(sov_shell_session, x_sov_shell_token)
+        if command_name not in host.handlers and command_name not in host.pack.tools:
+            raise HTTPException(status_code=404, detail=f"Unknown command: {command_name}")
+        if body.dry_run:
+            run_or_http(lambda: host.scopes.validate_call(command_name, body.arguments, body.scope))
+            return {
+                "ok": True,
+                "dry_run": True,
+                "command": command_name,
+                "scope": body.scope,
+                "preview": {"arguments": dict(body.arguments), "lane": body.lane},
+            }
+        gw = run_or_http(
+            lambda: host.call_tool(command_name, body.arguments, scope=body.scope, lane=body.lane)
+        )
+        evt = bus.publish(
+            "command_executed",
+            command=command_name,
+            scope=body.scope,
+            detail={"ok": bool(gw.get("ok"))},
+        )
+        return {
+            "ok": bool(gw.get("ok")),
+            "command": command_name,
+            "event_seq": evt["seq"],
+            "gateway": gw,
+            "status": host.status_snapshot(),
+        }
+
+
+def register_agent_native_routes(
+    app: FastAPI,
+    host: MegaAppHost,
+    bus: ShellEventBus,
+    *,
+    check_session: Any,
+    check_mutation: Any,
+    run_or_http: Any,
+) -> None:
+    """Attach Agent-Native v1.1 Command Bus, SSE Live Sync, shared UI state, and Vault->Codex importer."""
+    _register_command_routes(
+        app,
+        host,
+        bus,
+        check_session=check_session,
+        check_mutation=check_mutation,
+        run_or_http=run_or_http,
+    )
+
+    @app.get("/api/ui-state")
+    def get_ui_state_route(sov_shell_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+        check_session(sov_shell_session)
+        return {"ok": True, "ui_state": bus.get_ui_state()}
+
+    @app.put("/api/ui-state")
+    def put_ui_state_route(
+        body: UIStateBody,
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_mutation(sov_shell_session, x_sov_shell_token)
+        return {"ok": True, "ui_state": bus.set_ui_state(body.model_dump(exclude_unset=True))}
+
+    @app.get("/api/events")
+    def events_sse(
+        since_seq: int = 0,
+        once: bool = False,
+        sov_shell_session: str | None = Cookie(default=None),
+    ) -> StreamingResponse:
+        check_session(sov_shell_session)
+        return StreamingResponse(
+            _stream_shell_events(bus, since_seq, once), media_type="text/event-stream"
+        )
+
+    @app.post("/api/vault/works/{work_id}/export-to-codex")
+    def export_work_to_codex_route(
+        work_id: str,
+        sov_shell_session: str | None = Cookie(default=None),
+        x_sov_shell_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_mutation(sov_shell_session, x_sov_shell_token)
+        res = run_or_http(lambda: import_vault_work_to_codex(host, work_id))
+        bus.publish(
+            "vault_imported_to_codex",
+            command="shell.export_to_codex",
+            scope=f"work:{work_id}",
+            detail={"story_id": res["story_id"]},
+        )
+        return res

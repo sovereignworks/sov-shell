@@ -699,7 +699,7 @@ def _register_vault_lifecycle_routes(
             "ok": True,
             "bundle": run_or_http(
                 lambda: apply_coach_proposals_atomic(
-                    host.vault, work_id, items, expected_revision=exp_rev
+                    host.vault, work_id, items, expected_revision=exp_rev, host=host
                 )
             ),
         }

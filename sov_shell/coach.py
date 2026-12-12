@@ -24,6 +24,7 @@ _VALID_KINDS = frozenset(
         "locale_sheet",
         "outline_beat",
         "swain_backfill",
+        "command",
     }
 )
 _VISION_KEYS = frozenset(
@@ -278,8 +279,22 @@ def _apply_swain_backfill(vault: Any, work_id: str, payload: dict[str, Any]) -> 
     vault.update_section(sec_id, {"swain": sw})
 
 
-def apply_coach_proposal(vault: Any, work_id: str, proposal: dict[str, Any]) -> dict[str, Any]:
-    """Atomically apply one author-approved Story Coach Proposal Card into the Unified Vault."""
+def _apply_generic_command(host: Any, payload: dict[str, Any]) -> None:
+    if host is None:
+        raise ValueError("command_proposal_requires_host")
+    tool = str(payload.get("tool") or "").strip()
+    args = payload.get("arguments")
+    if not tool or not isinstance(args, dict):
+        raise ValueError("command_proposal_requires_tool_and_arguments")
+    res = host.call_tool(tool, args, scope=str(payload.get("scope") or ""))
+    if not res.get("ok"):
+        raise ValueError(str(res.get("error") or res.get("status") or "command_failed"))
+
+
+def apply_coach_proposal(
+    vault: Any, work_id: str, proposal: dict[str, Any], *, host: Any = None
+) -> dict[str, Any]:
+    """Atomically apply one author-approved Story Coach Proposal Card into the Unified Vault or Command Bus."""
     kind, payload = str(proposal.get("kind") or "").strip(), proposal.get("payload")
     if kind not in _VALID_KINDS or not isinstance(payload, dict):
         raise ValueError(f"invalid_proposal:{kind}")
@@ -298,6 +313,7 @@ def apply_coach_proposal(vault: Any, work_id: str, proposal: dict[str, Any]) -> 
         "locale_sheet": lambda: _apply_bible_entry(vault, world_id, kind, payload),
         "outline_beat": lambda: _apply_outline_beat(vault, work_id, payload),
         "swain_backfill": lambda: _apply_swain_backfill(vault, work_id, payload),
+        "command": lambda: _apply_generic_command(host, payload),
     }[kind]()
     return vault.get_work_bundle(work_id)
 
@@ -308,6 +324,7 @@ def apply_coach_proposals_atomic(
     proposals: list[dict[str, Any]],
     *,
     expected_revision: str | None = None,
+    host: Any = None,
 ) -> dict[str, Any]:
     """Apply 1..N approved Story Coach proposals in one SQLite transaction and one Undo entry."""
     items = proposals[:8]
@@ -327,5 +344,5 @@ def apply_coach_proposals_atomic(
         if revs and set(revs) != {work_revision(vault.get_work_bundle(work_id))}:
             raise ValueError("stale_proposal_revision")
         for prop in items:
-            apply_coach_proposal(vault, work_id, prop)
+            apply_coach_proposal(vault, work_id, prop, host=host)
     return vault.get_work_bundle(work_id)
