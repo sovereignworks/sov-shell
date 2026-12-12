@@ -1350,11 +1350,11 @@ document.getElementById("btnFreezeFinal").addEventListener("click", async () => 
 });
 
 document.getElementById("btnUndo").addEventListener("click", async () => {
-  const r = await apiMut("POST", "/api/vault/undo", {});
+  const r = await apiMut("POST", "/api/vault/undo", state.activeWorkId ? { work_id: state.activeWorkId } : {});
   if (r.ok && state.activeWorkId) await openWork(state.activeWorkId);
 });
 document.getElementById("btnRedo").addEventListener("click", async () => {
-  const r = await apiMut("POST", "/api/vault/redo", {});
+  const r = await apiMut("POST", "/api/vault/redo", state.activeWorkId ? { work_id: state.activeWorkId } : {});
   if (r.ok && state.activeWorkId) await openWork(state.activeWorkId);
 });
 
@@ -1386,13 +1386,17 @@ document.getElementById("btnSavePubMeta").addEventListener("click", async () => 
 document.getElementById("btnStageRelease").addEventListener("click", async () => {
   document.getElementById("publishLog").textContent = "Compiling interior and staging release package...";
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/publish/stage`, {});
-  document.getElementById("publishLog").textContent = `Staged release ${r.release_id}.`;
+  document.getElementById("publishLog").textContent = r.ok
+    ? `Staged release ${r.release_id}.`
+    : `Release blocked: ${(r.blockers || ["preflight failed"]).join("; ")}`;
 });
 document.getElementById("btnRequestPublish").addEventListener("click", async () => {
   document.getElementById("publishLog").textContent = "Submitting final release for approval...";
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/publish/request`, {});
-  renderStatusHeader(r.status);
-  document.getElementById("publishLog").textContent = `Approval ticket ${r.gateway.ticket_id} queued. Open Approvals in the top bar to approve or reject.`;
+  if (r.status && typeof r.status === "object") renderStatusHeader(r.status);
+  document.getElementById("publishLog").textContent = (r.ok && r.gateway)
+    ? `Approval ticket ${r.gateway.ticket_id} queued. Open Approvals in the top bar to approve or reject.`
+    : `Release blocked: ${(r.blockers || ["preflight failed"]).join("; ")}`;
 });
 
 document.getElementById("approvalBadge").addEventListener("click", async () => {

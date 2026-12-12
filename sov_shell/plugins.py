@@ -74,6 +74,7 @@ class ScopeRule:
 
 _BUILTIN_RULES: tuple[ScopeRule, ...] = (
     ScopeRule("codex.", "book:", "story_id", "int_id", frozenset({"codex.list_stories"})),
+    ScopeRule("vault.", "work:", "work_id", "slug"),
     ScopeRule(
         "cover.",
         "cover:",
@@ -85,18 +86,21 @@ _BUILTIN_RULES: tuple[ScopeRule, ...] = (
 )
 
 
+def _rule_prefixes(rule: ScopeRule) -> tuple[str, str]:
+    ns = rule.tool_prefix[:-1]
+    return (f"{ns}:{rule.prefix}", rule.prefix)
+
+
 class ScopeRegistry:
     """Fail-closed work-product scope validator for built-in and drop-in SOV App packs."""
 
     def __init__(self, extra_rules: Sequence[ScopeRule] = ()) -> None:
         self._rules: list[ScopeRule] = list(_BUILTIN_RULES)
         seen_t = {r.tool_prefix for r in self._rules}
-        seen_p = {r.prefix for r in self._rules}
         for rule in extra_rules:
-            if rule.tool_prefix in seen_t or rule.prefix in seen_p:
+            if rule.tool_prefix in seen_t:
                 raise ValueError(f"Duplicate scope binding: {rule.tool_prefix}/{rule.prefix}")
             seen_t.add(rule.tool_prefix)
-            seen_p.add(rule.prefix)
             self._rules.append(rule)
         self._scopeless: frozenset[str] = frozenset(
             t for r in self._rules for t in r.scopeless_tools
@@ -108,12 +112,16 @@ class ScopeRegistry:
     def validate_scope_syntax(self, scope: str) -> None:
         if scope in ("", "cover:new"):
             return
+        matched_prefix = False
         for rule in self._rules:
-            if scope.startswith(rule.prefix):
-                val = scope[len(rule.prefix) :]
-                if _SCOPE_VALUE_FORMATS[rule.value_format].fullmatch(val):
-                    return
-                raise ValueError(f"Invalid scope value for {rule.prefix}: {scope!r}")
+            for pref in _rule_prefixes(rule):
+                if scope.startswith(pref):
+                    matched_prefix = True
+                    val = scope[len(pref) :]
+                    if _SCOPE_VALUE_FORMATS[rule.value_format].fullmatch(val):
+                        return
+        if matched_prefix:
+            raise ValueError(f"Invalid scope value: {scope!r}")
         raise ValueError(f"Invalid work-product scope: {scope!r}")
 
     def _validate_rule_match(self, tool_name: str, args: dict[str, Any], scope: str) -> None:
@@ -126,15 +134,15 @@ class ScopeRegistry:
             ok_type = (type(val) is int) if rule.value_format == "int_id" else isinstance(val, str)
             if not ok_type or not _VALUE_FORMATS[rule.value_format].fullmatch(str(val)):
                 raise ValueError(f"{tool_name} invalid {rule.arg_key!r} for {rule.value_format!r}")
-            expected = f"{rule.prefix}{val}"
+            candidates = tuple(f"{p}{val}" for p in _rule_prefixes(rule))
             matched = (
-                scope.lower() == expected.lower()
+                any(scope.lower() == c.lower() for c in candidates)
                 if rule.value_format == "program_code"
-                else scope == expected
+                else scope in candidates
             )
-            if not scope.startswith(rule.prefix) or not matched:
+            if not matched:
                 raise ValueError(
-                    f"{tool_name} requires matching {rule.prefix}<{rule.arg_key}> scope"
+                    f"{tool_name} requires matching {rule.prefix}<{rule.arg_key}> (or {rule.tool_prefix[:-1]}:{rule.prefix}<{rule.arg_key}>) scope"
                 )
             return
         raise ValueError(f"Tool {tool_name!r} has no scope binding")
@@ -188,14 +196,16 @@ def _parse_scope_rule(raw_scope: Any, pack: ExpertPack, pack_tools: set[str]) ->
         return None
     if not isinstance(raw_scope, dict):
         raise ValueError("[scope] must be a TOML table")
-    t_pref = str(raw_scope.get("tool_prefix") or "")
-    pref = str(raw_scope.get("prefix") or "")
-    akey = str(raw_scope.get("arg_key") or "")
-    vfmt = str(raw_scope.get("value_format") or "")
-    if not _TOOL_PREFIX_RE.fullmatch(t_pref) or not _PREFIX_RE.fullmatch(pref):
-        raise ValueError(f"Invalid [scope] prefixes: {t_pref!r}, {pref!r}")
-    if not _ARG_KEY_RE.fullmatch(akey) or vfmt not in _VALUE_FORMATS:
-        raise ValueError(f"Invalid [scope] arg_key/value_format: {akey!r}, {vfmt!r}")
+    t_pref, pref, akey, vfmt = (
+        str(raw_scope.get(k) or "") for k in ("tool_prefix", "prefix", "arg_key", "value_format")
+    )
+    if (
+        not _TOOL_PREFIX_RE.fullmatch(t_pref)
+        or not _PREFIX_RE.fullmatch(pref)
+        or not _ARG_KEY_RE.fullmatch(akey)
+        or vfmt not in _VALUE_FORMATS
+    ):
+        raise ValueError(f"Invalid [scope] rule: {t_pref!r}/{pref!r}/{akey!r}/{vfmt!r}")
     sl_set = _parse_scopeless_tools(
         raw_scope.get("scopeless_tools") or [], t_pref, pack, pack_tools
     )
