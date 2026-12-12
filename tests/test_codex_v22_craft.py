@@ -326,7 +326,15 @@ def test_review_regressions_swain_merge_cliffhanger_order_nosequel_and_act_weigh
         ).json()["bundle"]
         wid, world_id = created["work"]["id"], created["world"]["id"]
 
-        # 1. Proportional Act-% seeding (three_act is 25/50/25 -> 8 slots = 2, 4, 2)
+        # 1. Proportional Act-% seeding (three_act 25/50/25 -> 8 slots = 2, 4, 2; equal 4x25% -> 6 slots = 2, 2, 1, 1)
+        from sov_shell.lifecycle import OUTLINE_STYLES, _allocate_act_slots, _style_acts
+
+        rom_slots = _allocate_act_slots(_style_acts(OUTLINE_STYLES["romancing_the_beat"]), 6)
+        rom_counts: dict[str, int] = {}
+        for act in rom_slots:
+            rom_counts[act] = rom_counts.get(act, 0) + 1
+        assert len(rom_counts) == 4 and sorted(rom_counts.values()) == [1, 1, 2, 2]
+
         seeded = client.post(
             f"/api/vault/works/{wid}/outline/apply",
             headers=headers,

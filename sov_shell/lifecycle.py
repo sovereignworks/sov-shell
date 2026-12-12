@@ -700,12 +700,17 @@ def atomic_batch(vault: Any, scope: str, summary: str) -> Iterator[None]:
 def _allocate_act_slots(acts: list[tuple[str, int]], total: int) -> list[str]:
     if not acts or total <= 0:
         return []
-    counts = [
-        max(1 if total >= len(acts) else 0, int(round(total * (pct / 100.0)))) for _, pct in acts
-    ]
-    diff = total - sum(counts)
-    best = max(range(len(acts)), key=lambda i: acts[i][1])
-    counts[best] = max(0, counts[best] + diff)
+    raw = [total * (pct / 100.0) for _, pct in acts]
+    min_each = 1 if total >= len(acts) else 0
+    counts = [max(min_each, int(val)) for val in raw]
+    rem = total - sum(counts)
+    while rem < 0:
+        hi = max(range(len(counts)), key=lambda i: counts[i])
+        counts[hi] -= 1
+        rem += 1
+    order = sorted(range(len(acts)), key=lambda i: (raw[i] - counts[i], acts[i][1]), reverse=True)
+    for idx in order[: max(0, rem)]:
+        counts[idx] += 1
     out: list[str] = []
     for (act_name, _), cnt in zip(acts, counts, strict=True):
         out.extend([act_name] * cnt)
