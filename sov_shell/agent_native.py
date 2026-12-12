@@ -36,6 +36,10 @@ _VALID_ENTRY_TYPES = frozenset(
 
 
 _CODEX_V1_1_COLS: tuple[tuple[str, str, str], ...] = (
+    ("stories", "world_id", "INTEGER"),
+    ("stories", "series_id", "INTEGER"),
+    ("stories", "canon_tier", "VARCHAR(16) NOT NULL DEFAULT 'primary'"),
+    ("stories", "series_order", "INTEGER"),
     ("scenes", "provenance", "VARCHAR(32) NOT NULL DEFAULT 'author_stated'"),
     ("scenes", "provenance_reason", "VARCHAR(400)"),
     ("scenes", "include_in_edition", "BOOLEAN NOT NULL DEFAULT 1"),
@@ -181,15 +185,22 @@ def _import_one_section(host: MegaAppHost, story_id: int, act_id: int, sec: dict
             "actor_id": "vault-import",
         }
     )
+    unit_id = int(unit["unit_id"])
+    with host.vault._lock:
+        host.vault._conn.execute(
+            "INSERT OR REPLACE INTO codex_scene_links (story_id, codex_scene_id, work_id, section_id) VALUES (?, ?, ?, ?)",
+            (story_id, unit_id, str(sec["work_id"]), str(sec["id"])),
+        )
+        host.vault._commit()
     if sw:
-        _apply_swain_sequel_and_day(host, int(unit["unit_id"]), sw)
+        _apply_swain_sequel_and_day(host, unit_id, sw)
     if not (prose := str(sec.get("prose") or "").strip()):
         return 0
     return int(
         host.handlers["codex.write_unit_prose"](
             {
                 "story_id": story_id,
-                "unit_id": int(unit["unit_id"]),
+                "unit_id": unit_id,
                 "prose_text": prose,
                 "actor_type": "human",
                 "actor_id": "vault-import",
@@ -407,3 +418,9 @@ def register_agent_native_routes(
             detail={"story_id": res["story_id"]},
         )
         return res
+
+    from sov_shell.world_sync import register_world_sync_routes
+
+    register_world_sync_routes(
+        app, host, bus, check_mutation=check_mutation, run_or_http=run_or_http
+    )
