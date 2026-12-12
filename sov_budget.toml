@@ -22,4 +22,5 @@ capabilities = [
   { id = "story-coach-pro", note = "Pantser-to-Plotter Story Coach context enrichment + optional fail-closed high-end coach lane via scoped sov-agent" },
   { id = "agent-native-sync", note = "Generic Agent-Native Command Bus with dry-run previews, live SSE sync, shared UI state, and atomic generic command proposals" },
   { id = "vault-codex-migration", note = "Deterministic Vault->Codex round-trip importer preserving acts, Swain fields, edition flags, and legacy SQLite v1.1 auto-upgrade" },
+  { id = "codex-v22-craft", note = "Pantser mode, unified Swain scene+sequel, genre pacing budgets, Research Binder, Reverse Outline loop-back, and Stage 5 cliffhanger chapter breaks" },
 ]

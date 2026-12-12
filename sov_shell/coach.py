@@ -252,7 +252,7 @@ def _apply_outline_beat(vault: Any, work_id: str, payload: dict[str, Any]) -> No
         location=str(payload.get("location") or ""),
         timeline_date=str(payload.get("timeline_date") or ""),
         act_title=str(payload.get("act_title") or "Act I"),
-        chapter_title=str(payload.get("chapter_title") or "Chapter 1"),
+        chapter_title=str(payload.get("chapter_title") or ""),
         beat_type=str(payload.get("beat_type") or "scene"),
         swain=sw,
     )
