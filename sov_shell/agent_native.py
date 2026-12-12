@@ -145,6 +145,23 @@ def _ensure_act(host: MegaAppHost, story_id: int, act_ids: dict[str, int], title
     return act_ids[title]
 
 
+def _apply_swain_sequel_and_day(host: MegaAppHost, unit_id: int, sw: dict[str, Any]) -> None:
+    from codex_app.db import Scene
+
+    with host.codex_sf() as s:
+        if (sc := s.get(Scene, unit_id)) is None:
+            return
+        sc.sequel_emotion = str(sw.get("emotion") or "")[:2000] or None
+        sc.sequel_thought = str(sw.get("thought") or "")[:2000] or None
+        sc.sequel_decision = str(sw.get("decision") or "")[:2000] or None
+        sc.sequel_action = (
+            str(sw.get("action_to_new_goal") or sw.get("action") or "")[:2000] or None
+        )
+        if (raw_day := str(sw.get("day_number") or "").strip()).isdigit():
+            sc.day_number = int(raw_day)
+        s.commit()
+
+
 def _import_one_section(host: MegaAppHost, story_id: int, act_id: int, sec: dict[str, Any]) -> int:
     sw = sec.get("swain") if isinstance(sec.get("swain"), dict) else {}
     unit = host.handlers["codex.add_unit"](
@@ -159,24 +176,27 @@ def _import_one_section(host: MegaAppHost, story_id: int, act_id: int, sec: dict
             "goal": sw.get("goal") or None,
             "conflict": sw.get("conflict") or None,
             "disaster": sw.get("disaster") or None,
-            "include_in_edition": sec.get("include_in_edition", True) is not False,
+            "include_in_edition": bool(sec.get("include_in_edition", 1)),
             "actor_type": "human",
             "actor_id": "vault-import",
         }
     )
-    prose = str(sec.get("prose") or "").strip()
-    if not prose:
+    if sw:
+        _apply_swain_sequel_and_day(host, int(unit["unit_id"]), sw)
+    if not (prose := str(sec.get("prose") or "").strip()):
         return 0
-    wr = host.handlers["codex.write_unit_prose"](
-        {
-            "story_id": story_id,
-            "unit_id": int(unit["unit_id"]),
-            "prose_text": prose,
-            "actor_type": "human",
-            "actor_id": "vault-import",
-        }
+    return int(
+        host.handlers["codex.write_unit_prose"](
+            {
+                "story_id": story_id,
+                "unit_id": int(unit["unit_id"]),
+                "prose_text": prose,
+                "actor_type": "human",
+                "actor_id": "vault-import",
+            }
+        ).get("word_count")
+        or 0
     )
-    return int(wr.get("word_count") or 0)
 
 
 def _import_entries(host: MegaAppHost, story_id: int, entries: list[dict[str, Any]]) -> int:
@@ -222,17 +242,14 @@ def import_vault_work_to_codex(host: MegaAppHost, work_id: str) -> dict[str, Any
         {
             "title": str(work["title"]),
             "doc_type": raw_doc if raw_doc in _VALID_CODEX_DOCS else "novel",
+            "template": "blank",
             "genre": str(work.get("genre") or "") or None,
             "target_word_count": int(work.get("target_words") or 0) or None,
             "actor_type": "human",
             "actor_id": "vault-import",
         }
     )
-    story_id = int(created["story_id"])
-    act_ids: dict[str, int] = (
-        {"Act I": int(created["sections"][0]["section_id"])} if created.get("sections") else {}
-    )
-    sections = bundle.get("sections") or []
+    story_id, act_ids, sections = int(created["story_id"]), {}, bundle.get("sections") or []
     total_words = sum(
         _import_one_section(
             host,
@@ -315,16 +332,9 @@ def _register_command_routes(
         gw = run_or_http(
             lambda: host.call_tool(command_name, body.arguments, scope=body.scope, lane=body.lane)
         )
-        evt = bus.publish(
-            "command_executed",
-            command=command_name,
-            scope=body.scope,
-            detail={"ok": bool(gw.get("ok"))},
-        )
         return {
             "ok": bool(gw.get("ok")),
             "command": command_name,
-            "event_seq": evt["seq"],
             "gateway": gw,
             "status": host.status_snapshot(),
         }
@@ -340,6 +350,7 @@ def register_agent_native_routes(
     run_or_http: Any,
 ) -> None:
     """Attach Agent-Native v1.1 Command Bus, SSE Live Sync, shared UI state, and Vault->Codex importer."""
+    host.event_bus = bus  # type: ignore[attr-defined]
     _register_command_routes(
         app,
         host,

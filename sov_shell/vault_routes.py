@@ -64,7 +64,7 @@ def _build_reader_chapters(sections: list[dict[str, Any]]) -> list[dict[str, Any
     grouped: dict[str, dict[str, Any]] = {}
     for sec in sections:
         prose = str(sec.get("prose") or "").strip()
-        if not prose or sec.get("include_in_edition") is False:
+        if not prose or not bool(sec.get("include_in_edition", 1)):
             continue
         ch_title = str(sec.get("chapter_title") or sec.get("title") or "Chapter 1").strip()
         if ch_title in grouped:
@@ -429,6 +429,7 @@ def _register_vault_section_routes(
                 chapter_title=str(body.get("chapter_title") or "Chapter 1"),
                 beat_type=str(body.get("beat_type") or "scene"),
                 swain=body["swain"] if isinstance(body.get("swain"), dict) else None,
+                include_in_edition=bool(body.get("include_in_edition", True)),
             )
         )
         return {"ok": True, "section": sec, "bundle": host.vault.get_work_bundle(work_id)}

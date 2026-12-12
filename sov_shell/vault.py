@@ -313,6 +313,7 @@ class UnifiedVault:
         chapter_title: str = "Chapter 1",
         beat_type: str = "scene",
         swain: dict[str, str] | None = None,
+        include_in_edition: bool = True,
     ) -> dict[str, Any]:
         sid, ts = f"sec_{uuid.uuid4().hex[:8]}", now_iso()
         with self._lock:
@@ -325,7 +326,7 @@ class UnifiedVault:
                 ).fetchone()[0]
             )
             self._conn.execute(
-                "INSERT INTO sections (id, work_id, position, title, beat_goal, pov, location, timeline_date, prose, word_count, act_title, chapter_title, beat_type, swain_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO sections (id, work_id, position, title, beat_goal, pov, location, timeline_date, prose, word_count, act_title, chapter_title, beat_type, swain_json, include_in_edition, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     sid,
                     work_id,
@@ -341,6 +342,7 @@ class UnifiedVault:
                     chapter_title.strip() or "Chapter 1",
                     beat_type.strip() or "scene",
                     json.dumps(swain or {}),
+                    int(bool(include_in_edition)),
                     ts,
                     ts,
                 ),
@@ -374,6 +376,7 @@ class UnifiedVault:
             "act_title",
             "chapter_title",
             "beat_type",
+            "include_in_edition",
         }
         with self._lock:
             before = self._raw_row("sections", section_id)

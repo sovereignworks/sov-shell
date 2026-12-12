@@ -213,3 +213,130 @@ def test_legacy_codex_sqlite_auto_upgrades_v1_1_columns(tmp_path: Path) -> None:
         story = app.state.host.handlers["codex.get_story"]({"story_id": sid})
         assert story["story_id"] == sid
         assert story["units"][0]["provenance"] == "author_stated"
+
+
+def test_importer_acts_swain_exclusion_atomic_proposals_and_sse_coverage(tmp_path: Path) -> None:
+    from codex_app.db import Scene
+
+    client, hdr = _boot_client(tmp_path)
+    with client:
+        created = client.post(
+            "/api/vault/works",
+            headers=hdr,
+            json={"title": "Fidelity Book", "doc_type": "novel"},
+        ).json()["bundle"]
+        work_id = created["work"]["id"]
+        client.post(
+            f"/api/vault/works/{work_id}/sections",
+            headers=hdr,
+            json={
+                "title": "Opening Beat",
+                "act_title": "Act I",
+                "prose": "Visible chapter one prose.",
+                "swain": {
+                    "goal": "G",
+                    "conflict": "C",
+                    "disaster": "D",
+                    "emotion": "Dread",
+                    "thought": "Why?",
+                    "decision": "Flee",
+                    "action_to_new_goal": "Board train",
+                    "day_number": "3",
+                },
+            },
+        )
+        client.post(
+            f"/api/vault/works/{work_id}/sections",
+            headers=hdr,
+            json={
+                "title": "Excluded Beat",
+                "act_title": "Act II",
+                "prose": "Excluded words must not appear.",
+                "include_in_edition": False,
+            },
+        )
+        imp = client.post(f"/api/vault/works/{work_id}/export-to-codex", headers=hdr)
+        assert imp.status_code == 200
+        story_id = imp.json()["story_id"]
+
+        # 1. Exact act titles preserved with zero stray template acts ('Setup'/'Confrontation'/'Resolution').
+        story = client.app.state.host.handlers["codex.get_story"]({"story_id": story_id})  # type: ignore[attr-defined]
+        assert [s["title"] for s in story["sections"]] == ["Act I", "Act II"]
+
+        # 2. Swain sequel fields + day_number preserved in Codex DB.
+        with client.app.state.host.codex_sf() as s:  # type: ignore[attr-defined]
+            sc = s.query(Scene).filter_by(story_id=story_id, title="Opening Beat").one()
+            assert sc.sequel_emotion == "Dread"
+            assert sc.sequel_thought == "Why?"
+            assert sc.sequel_decision == "Flee"
+            assert sc.sequel_action == "Board train"
+            assert sc.day_number == 3
+
+        # 3. include_in_edition=False preserved and excluded from manuscript export.
+        ms = client.app.state.host.handlers["codex.export_manuscript"]({"story_id": story_id})  # type: ignore[attr-defined]
+        assert [c["title"] for c in ms["chapters"]] == ["Opening Beat"]
+        assert any(e["title"] == "Excluded Beat" for e in ms["excluded_scenes"])
+
+        # 4. Atomic mixed proposal batch: invalid Vault proposal prevents external command from committing.
+        default_sid = client.app.state.host.default_story_id  # type: ignore[attr-defined]
+        before_genre = client.app.state.host.handlers["codex.get_story"]({"story_id": default_sid})[
+            "genre"
+        ]  # type: ignore[attr-defined]
+        bad_batch = client.post(
+            f"/api/vault/works/{work_id}/proposals/apply",
+            headers=hdr,
+            json={
+                "proposals": [
+                    {
+                        "kind": "command",
+                        "title": "Change Genre",
+                        "payload": {
+                            "tool": "codex.update_story_meta",
+                            "arguments": {
+                                "story_id": default_sid,
+                                "patch": {"genre": "MustNotCommit"},
+                            },
+                            "scope": f"book:{default_sid}",
+                        },
+                    },
+                    {"kind": "swain_backfill", "title": "Broken Backfill", "payload": {}},
+                ]
+            },
+        )
+        assert bad_batch.status_code == 422
+        assert (
+            client.app.state.host.handlers["codex.get_story"]({"story_id": default_sid})["genre"]
+            == before_genre
+        )  # type: ignore[attr-defined]
+
+        # 5. Live SSE captures mutations performed via /api/tool and Story Coach command proposals.
+        sse0 = client.get("/api/events?since_seq=0&once=true").text
+        max_id = max(
+            [int(ln.split(":", 1)[1].strip()) for ln in sse0.splitlines() if ln.startswith("id:")]
+            or [0]
+        )
+        ok_prop = client.post(
+            f"/api/vault/works/{work_id}/proposals/apply",
+            headers=hdr,
+            json={
+                "proposals": [
+                    {
+                        "kind": "command",
+                        "title": "Set Genre",
+                        "payload": {
+                            "tool": "codex.update_story_meta",
+                            "arguments": {
+                                "story_id": default_sid,
+                                "patch": {"genre": "Historical Noir"},
+                            },
+                            "scope": f"book:{default_sid}",
+                        },
+                    }
+                ]
+            },
+        )
+        assert ok_prop.status_code == 200
+        sse1 = client.get("/api/events?once=true", headers={"Last-Event-ID": str(max_id)})
+        assert sse1.status_code == 200
+        assert "event: command_executed" in sse1.text
+        assert "codex.update_story_meta" in sse1.text

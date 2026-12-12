@@ -314,13 +314,21 @@ class MegaAppHost:
         with self._session_lock(sid), self._lock:
             if self.state.get_session(sid).get("active_lane") != lane:
                 self.state.update_session_lane(sid, lane)
-            return self.gateway.call_tool(
+            out = self.gateway.call_tool(
                 tool_name,
                 args,
                 session_id=sid,
                 lane=lane,
                 confirmation_ticket_id=confirmation_ticket_id,
             )
+        if (bus := getattr(self, "event_bus", None)) is not None:
+            bus.publish(
+                "command_executed",
+                command=tool_name,
+                scope=scope,
+                detail={"ok": bool(out.get("ok"))},
+            )
+        return out
 
     def issue_bridge_session(
         self, widget_uri: str, frame_id: str, *, bound_scope: str = ""
