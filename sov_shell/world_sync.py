@@ -73,13 +73,11 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
     from sqlalchemy import select
 
     bundle = host.vault.get_work_bundle(work_id)
-    by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for sec in bundle.get("sections") or []:
-        k = (
-            str(sec.get("act_title") or "Act I").strip().lower(),
-            str(sec["title"]).strip().lower(),
-        )
-        by_key.setdefault(k, []).append(sec)
+    by_codex_id = {
+        int(sec["codex_scene_id"]): sec
+        for sec in bundle.get("sections") or []
+        if sec.get("codex_scene_id") is not None
+    }
     with host.codex_sf() as session:
         require_active_story(session, int(story_id), owner_id=host.owner_id, for_update=False)
         acts = {
@@ -94,6 +92,7 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
         )
         pulled = [
             {
+                "codex_scene_id": int(sc.id),
                 "title": sc.title,
                 "act_title": acts.get(sc.act_id, "Act I") if sc.act_id is not None else "Act I",
                 "prose": read_document(sc.scene_prose_json).text,
@@ -108,13 +107,17 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
 
     updated, created = 0, 0
     for item in pulled:
-        k = (item["act_title"].strip().lower(), item["title"].strip().lower())
-        matches = by_key.get(k)
-        if matches:
-            host.vault.update_section(matches.pop(0)["id"], item)
+        sc_id = int(item.pop("codex_scene_id"))
+        if sc_id in by_codex_id:
+            host.vault.update_section(by_codex_id[sc_id]["id"], item)
             updated += 1
         else:
-            host.vault.add_section(work_id, **item)
+            new_sec = host.vault.add_section(work_id, **item)
+            with host.vault._lock:
+                host.vault._conn.execute(
+                    "UPDATE sections SET codex_scene_id=? WHERE id=?", (sc_id, new_sec["id"])
+                )
+                host.vault._commit()
             created += 1
     return {
         "ok": True,

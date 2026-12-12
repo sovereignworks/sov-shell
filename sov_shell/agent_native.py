@@ -185,15 +185,21 @@ def _import_one_section(host: MegaAppHost, story_id: int, act_id: int, sec: dict
             "actor_id": "vault-import",
         }
     )
+    unit_id = int(unit["unit_id"])
+    with host.vault._lock:
+        host.vault._conn.execute(
+            "UPDATE sections SET codex_scene_id=? WHERE id=?", (unit_id, str(sec["id"]))
+        )
+        host.vault._commit()
     if sw:
-        _apply_swain_sequel_and_day(host, int(unit["unit_id"]), sw)
+        _apply_swain_sequel_and_day(host, unit_id, sw)
     if not (prose := str(sec.get("prose") or "").strip()):
         return 0
     return int(
         host.handlers["codex.write_unit_prose"](
             {
                 "story_id": story_id,
-                "unit_id": int(unit["unit_id"]),
+                "unit_id": unit_id,
                 "prose_text": prose,
                 "actor_type": "human",
                 "actor_id": "vault-import",

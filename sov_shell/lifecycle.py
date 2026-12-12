@@ -342,6 +342,7 @@ def ensure_lifecycle_columns(conn: sqlite3.Connection) -> None:
         ("beat_type", "TEXT NOT NULL DEFAULT 'scene'"),
         ("swain_json", "TEXT NOT NULL DEFAULT '{}'"),
         ("include_in_edition", "INTEGER NOT NULL DEFAULT 1"),
+        ("codex_scene_id", "INTEGER"),
     ):
         if col not in s_cols:
             conn.execute(f"ALTER TABLE sections ADD COLUMN {col} {ddl}")

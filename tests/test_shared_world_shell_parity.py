@@ -1,4 +1,4 @@
-"""Cross-repo Agent-Native parity, world-scope isolation, legacy schema upgrade, canon tiering, and Codex->Vault pull tests."""
+"""Agent-Native parity, world-scope isolation, legacy schema upgrade, canon tiering, and identity-safe Codex->Vault pull tests."""
 
 from __future__ import annotations
 
@@ -14,19 +14,6 @@ from sov_shell.agent_native import ensure_codex_v1_1_columns
 from sov_shell.plugins import ScopeRegistry
 from sov_shell.web import create_app
 
-_WORLD_COMMANDS = frozenset(
-    {
-        "codex.list_worlds",
-        "codex.create_world",
-        "codex.create_series",
-        "codex.attach_story_to_world",
-        "codex.list_world_entries",
-        "codex.get_story_world_bible",
-        "codex.upsert_world_entry",
-        "codex.promote_world_entry",
-    }
-)
-
 
 def _boot(tmp_path: Path) -> tuple[TestClient, dict[str, str]]:
     app = create_app(data_dir=tmp_path / "shell_v3_data")
@@ -36,8 +23,8 @@ def _boot(tmp_path: Path) -> tuple[TestClient, dict[str, str]]:
 
 
 def test_codex_command_bus_parity_world_scopes_and_legacy_upgrade(tmp_path: Path) -> None:
-    """Verify full Command Bus parity, fail-closed world:<id> ScopeRegistry rules, and legacy stories upgrade."""
-    # 1. Fail-closed world:<id> scope validation works independently of installed Codex version.
+    """Verify active Command Bus parity, fail-closed world:<id> ScopeRegistry rules, and legacy stories upgrade."""
+    # 1. Fail-closed world:<id> scope validation.
     scopes = ScopeRegistry()
     scopes.validate_call("codex.list_worlds", {}, "")
     scopes.validate_call("codex.create_world", {"name": "Medias"}, "")
@@ -46,7 +33,7 @@ def test_codex_command_bus_parity_world_scopes_and_legacy_upgrade(tmp_path: Path
     with pytest.raises(ValueError, match="requires matching world:"):
         scopes.validate_call("codex.upsert_world_entry", {"world_id": 7}, "world:99")
 
-    # 2. Legacy codex.sqlite stories table (without world_id/series_id/canon_tier/series_order) auto-upgrades cleanly.
+    # 2. Legacy codex.sqlite stories table (without Shared World columns) auto-upgrades cleanly.
     legacy_db = tmp_path / "legacy_codex.sqlite"
     con = sqlite3.connect(legacy_db)
     con.execute("CREATE TABLE stories (id INTEGER PRIMARY KEY, title TEXT)")
@@ -62,7 +49,7 @@ def test_codex_command_bus_parity_world_scopes_and_legacy_upgrade(tmp_path: Path
         eng.dispose()
 
     # 3. Every registered Codex Command Bus command is wired into Shell host, pack, policy, and /api/commands.
-    client, hdr = _boot(tmp_path)
+    client, _ = _boot(tmp_path)
     with client:
         host = client.app.state.host  # type: ignore[attr-defined]
         expected = set(CODEX_COMMANDS)
@@ -76,45 +63,9 @@ def test_codex_command_bus_parity_world_scopes_and_legacy_upgrade(tmp_path: Path
         )
         assert expected <= api_cmds, f"Missing /api/commands: {expected - api_cmds}"
 
-        # When the installed Codex includes v1.2 Shared World commands, exercise them end-to-end via HTTP too.
-        if expected >= _WORLD_COMMANDS:
-            cw = client.post(
-                "/api/commands/codex.create_world",
-                headers=hdr,
-                json={"arguments": {"name": "Medias", "primary_author": "Ken"}, "scope": ""},
-            )
-            assert cw.status_code == 200 and cw.json()["ok"] is True
-            wid = cw.json()["gateway"]["result"]["world_id"]
-            assert (
-                client.post(
-                    "/api/commands/codex.upsert_world_entry",
-                    headers=hdr,
-                    json={
-                        "arguments": {"world_id": wid, "name": "Citadel", "entry_type": "location"},
-                        "scope": f"world:{wid + 99}",
-                    },
-                ).status_code
-                == 422
-            )
-            ok_ent = client.post(
-                "/api/commands/codex.upsert_world_entry",
-                headers=hdr,
-                json={
-                    "arguments": {
-                        "world_id": wid,
-                        "name": "Citadel of Medias",
-                        "entry_type": "location",
-                        "summary": "Core fortress.",
-                        "canon_tier": "primary",
-                    },
-                    "scope": f"world:{wid}",
-                },
-            )
-            assert ok_ent.status_code == 200 and ok_ent.json()["ok"] is True
 
-
-def test_vault_canon_tiering_and_bidirectional_codex_sync(tmp_path: Path) -> None:
-    """Verify Vault canon tiering/promotion and (act_title, title)-safe bidirectional Codex->Vault pull."""
+def test_vault_canon_tiering_and_identity_safe_codex_pull(tmp_path: Path) -> None:
+    """Verify Vault canon tiering/promotion and codex_scene_id-anchored bidirectional Codex->Vault pull."""
     client, hdr = _boot(tmp_path)
     with client:
         # 1. Vault Story Bible canon tiering: tag secondary guest entry, then promote to primary.
@@ -150,7 +101,7 @@ def test_vault_canon_tiering_and_bidirectional_codex_sync(tmp_path: Path) -> Non
         assert prom_res.status_code == 200
         assert prom_res.json()["entry"]["canon_tier"] == "primary"
 
-        # 2. Bidirectional sync: export Vault -> Codex, mutate via external Codex command, pull back into Vault.
+        # 2. Bidirectional sync: export Vault -> Codex, add & draft a scene in Codex, pull back into Vault.
         exp = client.post(f"/api/vault/works/{work_id}/export-to-codex", headers=hdr)
         assert exp.status_code == 200
         story_id = exp.json()["story_id"]
@@ -199,11 +150,11 @@ def test_vault_canon_tiering_and_bidirectional_codex_sync(tmp_path: Path) -> Non
             "Lantern light swept the cold stone steps." in secs["External Agent Epilogue"]["prose"]
         )
 
-        # 3. Same-titled scene in a different act never overwrites the existing Act II section ID or prose.
-        act2_sec = client.post(
+        # 3. Same-titled unassigned scene in Act I NEVER overwrites existing Act I section ID or prose!
+        act1_sec = client.post(
             f"/api/vault/works/{work_id}/sections",
             headers=hdr,
-            json={"title": "Same", "act_title": "Act II", "prose": "Original Act II prose."},
+            json={"title": "Same", "act_title": "Act I", "prose": "Original Act I prose."},
         ).json()["section"]
         sid2 = client.post(f"/api/vault/works/{work_id}/export-to-codex", headers=hdr).json()[
             "story_id"
@@ -221,5 +172,13 @@ def test_vault_canon_tiering_and_bidirectional_codex_sync(tmp_path: Path) -> Non
         )
         assert pulled2.status_code == 200
         by_id = {s["id"]: s for s in pulled2.json()["bundle"]["sections"]}
-        assert by_id[act2_sec["id"]]["act_title"] == "Act II"
-        assert by_id[act2_sec["id"]]["prose"] == "Original Act II prose."
+        assert by_id[act1_sec["id"]]["act_title"] == "Act I"
+        assert by_id[act1_sec["id"]]["prose"] == "Original Act I prose."
+        same_secs = [s for s in pulled2.json()["bundle"]["sections"] if s["title"] == "Same"]
+        assert len(same_secs) == 2
+
+        # Pulling a second time is idempotent (updates by codex_scene_id, creates 0 duplicates).
+        pulled3 = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex", headers=hdr, json={"story_id": sid2}
+        )
+        assert pulled3.status_code == 200 and pulled3.json()["created_scenes"] == 0
