@@ -307,23 +307,20 @@ def _compensate_command(
     host: Any, tool: str, args: dict[str, Any], scope: str, res: dict[str, Any]
 ) -> None:
     inner = res.get("result") if isinstance(res.get("result"), dict) else {}
-    cs_id = res.get("changeset_id") or inner.get("changeset_id")
-    if (
-        tool.startswith("codex.")
-        and (sid := args.get("story_id") or inner.get("story_id"))
-        and cs_id
-    ):
+    if not (cs_id := res.get("changeset_id") or inner.get("changeset_id")):
+        return
+    if tool.startswith("codex.") and (sid := args.get("story_id") or inner.get("story_id")):
         host.call_tool(
             "codex.undo", {"story_id": sid, "expected_changeset_id": cs_id}, scope=f"book:{sid}"
         )
-    elif tool.startswith("cover."):
-        pid = args.get("project_id") or (inner.get("project") or {}).get("project_id")
-        if pid:
-            host.call_tool("cover.undo", {"project_id": pid}, scope=f"cover:{pid}")
+    elif tool.startswith("cover.") and (
+        pid := args.get("project_id") or (inner.get("project") or {}).get("project_id")
+    ):
+        host.call_tool("cover.undo", {"project_id": pid}, scope=f"cover:{pid}")
     elif tool.startswith("publish.") and (rid := args.get("release_id") or inner.get("release_id")):
         host.call_tool(
             "publish.undo",
-            {"release_id": rid, **({"expected_changeset_id": cs_id} if cs_id else {})},
+            {"release_id": rid, "expected_changeset_id": cs_id},
             scope=f"release:{rid}",
         )
 

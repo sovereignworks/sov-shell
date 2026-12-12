@@ -342,6 +342,45 @@ def test_importer_acts_swain_exclusion_atomic_proposals_and_sse_coverage(tmp_pat
         assert bad_multi.status_code == 422
         assert len(client.app.state.host.cover_store.list_projects()) == before_covers  # type: ignore[attr-defined]
 
+        # 4c. Read-only cover.get_project in a failed batch NEVER undoes a pre-existing Cover project!
+        created_cov = client.app.state.host.call_tool(  # type: ignore[attr-defined]
+            "cover.create_project",
+            {"brief": {"title": "PreExisting", "author": "Ken", "genre": "Mystery"}},
+            scope="cover:new",
+        )
+        existing_pid = created_cov["result"]["project"]["project_id"]
+        bad_ro = client.post(
+            f"/api/vault/works/{work_id}/proposals/apply",
+            headers=hdr,
+            json={
+                "proposals": [
+                    {
+                        "kind": "command",
+                        "title": "Read Cover",
+                        "payload": {
+                            "tool": "cover.get_project",
+                            "arguments": {"project_id": existing_pid},
+                            "scope": f"cover:{existing_pid}",
+                        },
+                    },
+                    {
+                        "kind": "command",
+                        "title": "Invalid Codex Patch",
+                        "payload": {
+                            "tool": "codex.update_story_meta",
+                            "arguments": {"story_id": default_sid, "patch": {"invalid_field": "x"}},
+                            "scope": f"book:{default_sid}",
+                        },
+                    },
+                ]
+            },
+        )
+        assert bad_ro.status_code == 422
+        assert any(
+            p["project_id"] == existing_pid
+            for p in client.app.state.host.cover_store.list_projects()
+        )  # type: ignore[attr-defined]
+
         # 5. Live SSE captures mutations performed via /api/tool and Story Coach command proposals.
         sse0 = client.get("/api/events?since_seq=0&once=true").text
         max_id = max(
