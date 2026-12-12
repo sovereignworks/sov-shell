@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import threading
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import Cookie, FastAPI, Header, HTTPException
+import anyio
+from fastapi import Cookie, FastAPI, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -247,15 +248,20 @@ def import_vault_work_to_codex(host: MegaAppHost, work_id: str) -> dict[str, Any
     }
 
 
-def _stream_shell_events(bus: ShellEventBus, since_seq: int, once: bool) -> Iterator[str]:
-    evts = bus.since(since_seq)
-    if not evts and not once:
-        evts = bus.wait_for(since_seq, timeout_s=15.0)
-    if not evts:
-        yield ": keepalive\n\n"
-        return
-    for evt in evts:
-        yield _format_sse(evt)
+async def _stream_shell_events(
+    bus: ShellEventBus, request: Request, start_cursor: int, once: bool
+) -> AsyncIterator[str]:
+    cursor = start_cursor
+    while True:
+        evts = bus.since(cursor)
+        for evt in evts:
+            cursor = int(evt["seq"])
+            yield _format_sse(evt)
+        if not evts:
+            yield ": keepalive\n\n"
+        if once or await request.is_disconnected():
+            return
+        await anyio.to_thread.run_sync(bus.wait_for, cursor, 0.25)
 
 
 def _register_command_routes(
@@ -351,13 +357,20 @@ def register_agent_native_routes(
 
     @app.get("/api/events")
     def events_sse(
+        request: Request,
         since_seq: int = 0,
         once: bool = False,
+        last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
         sov_shell_session: str | None = Cookie(default=None),
     ) -> StreamingResponse:
         check_session(sov_shell_session)
+        cursor = (
+            max(since_seq, int(last_event_id.strip()))
+            if last_event_id and last_event_id.strip().isdigit()
+            else since_seq
+        )
         return StreamingResponse(
-            _stream_shell_events(bus, since_seq, once), media_type="text/event-stream"
+            _stream_shell_events(bus, request, cursor, once), media_type="text/event-stream"
         )
 
     @app.post("/api/vault/works/{work_id}/export-to-codex")
