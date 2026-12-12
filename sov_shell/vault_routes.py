@@ -58,12 +58,37 @@ def build_book_brief(bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _build_reader_chapters(sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Group drafted prose scenes by chapter_title; exclude planning-only or omitted scenes."""
+    grouped: dict[str, dict[str, Any]] = {}
+    for sec in sections:
+        prose = str(sec.get("prose") or "").strip()
+        if not prose or sec.get("include_in_edition") is False:
+            continue
+        ch_title = str(sec.get("chapter_title") or sec.get("title") or "Chapter 1").strip()
+        if ch_title in grouped:
+            grouped[ch_title]["markdown"] += f"\n\n***\n\n{prose}"
+        else:
+            grouped[ch_title] = {
+                "chapter_id": sec["id"],
+                "number": len(grouped) + 1,
+                "title": ch_title,
+                "markdown": prose,
+            }
+    return list(grouped.values())
+
+
 def sync_work_cover(
-    host: MegaAppHost, work_id: str, *, palette: str | None = None, lane: str = "qwen-aule-local"
+    host: MegaAppHost,
+    work_id: str,
+    *,
+    palette: str | None = None,
+    lane: str = "qwen-aule-local",
+    brief_override: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Create or update a CoverProject strictly bound to a canonical Vault Work and render 300 DPI files."""
     bundle = host.vault.get_work_bundle(work_id)
-    brief = build_book_brief(bundle)
+    brief = {**build_book_brief(bundle), **(brief_override or {})}
     pid = str(bundle["work"].get("cover_project_id") or "")
     if not pid:
         fmts = (
@@ -81,28 +106,19 @@ def sync_work_cover(
         if not pid:
             raise HTTPException(status_code=500, detail="cover_project_create_failed")
         host.vault.update_work(work_id, {"cover_project_id": pid})
-    layout_patch: dict[str, Any] = {
-        "title": brief["title"],
-        "subtitle": brief["subtitle"],
-        "author": brief["author"],
-        "blurb": brief["blurb"],
-        "isbn": brief["isbn"],
-        "trim_size": brief["trim_size"],
-        "paper_type": brief["paper_type"],
-        "page_count": brief["page_count"],
-    }
-    if palette:
-        layout_patch["palette"] = palette
     host.call_tool(
-        "cover.update_layout",
-        {
-            "project_id": pid,
-            "patch": layout_patch,
-            "regenerate_procedural": bool(palette),
-        },
+        "cover.update_brief",
+        {"project_id": pid, "patch": brief},
         scope=f"cover:{pid}",
         lane=lane,
     )
+    if palette:
+        host.call_tool(
+            "cover.update_layout",
+            {"project_id": pid, "patch": {"palette": palette}, "regenerate_procedural": True},
+            scope=f"cover:{pid}",
+            lane=lane,
+        )
     rendered = host.call_tool(
         "cover.render_package",
         {"project_id": pid},
@@ -124,6 +140,7 @@ def sync_work_cover(
         "work_id": work_id,
         "cover_project_id": pid,
         "brief": brief,
+        "package": pkg,
         "preview_url": f"/api/cover-files/{pid}/kdp_ebook.jpg",
         "files": files,
         "preflight": pkg.get("preflight") or {},
@@ -134,29 +151,18 @@ def stage_work_release(
     host: MegaAppHost, work_id: str, *, lane: str = "qwen-aule-local"
 ) -> dict[str, Any]:
     bundle = host.vault.get_work_bundle(work_id)
-    cover = sync_work_cover(host, work_id, lane=lane)
-    brief = cover["brief"]
-    chapters = [
-        {
-            "chapter_id": s["id"],
-            "number": idx,
-            "title": s["title"],
-            "markdown": s["prose"] or s["beat_goal"] or s["title"],
-            "text": s["prose"] or s["beat_goal"] or s["title"],
-            "body": s["prose"] or s["beat_goal"] or s["title"],
+    brief, rel_id, chapters = (
+        build_book_brief(bundle),
+        f"rel_{work_id}",
+        _build_reader_chapters(bundle["sections"]),
+    )
+    if not chapters:
+        return {
+            "ok": False,
+            "status": "blocked",
+            "blockers": ["No drafted prose scenes available for reader edition."],
+            "release_id": rel_id,
         }
-        for idx, s in enumerate(bundle["sections"], start=1)
-    ] or [
-        {
-            "chapter_id": "ch_001",
-            "number": 1,
-            "title": "Chapter 1",
-            "markdown": brief["blurb"],
-            "text": brief["blurb"],
-            "body": brief["blurb"],
-        }
-    ]
-    rel_id = f"rel_{work_id}"
     interior = host.call_tool(
         "publish.compile_interior",
         {"brief": brief, "chapters": chapters},
@@ -164,28 +170,31 @@ def stage_work_release(
         lane=lane,
     )
     updated_brief = (interior.get("result") or {}).get("updated_brief") or brief
-    pid = cover["cover_project_id"]
-    rendered = host.call_tool(
-        "cover.render_package", {"project_id": pid}, scope=f"cover:{pid}", lane=lane
-    )
-    cover_pkg = (rendered.get("result") or {}).get("package") or {}
+    cover = sync_work_cover(host, work_id, lane=lane, brief_override=updated_brief)
     staged = host.call_tool(
         "publish.stage_release",
         {
             "release_id": rel_id,
             "brief": updated_brief,
             "chapters": chapters,
-            "cover_package": cover_pkg,
+            "cover_package": cover.get("package") or {},
         },
         scope=f"release:{rel_id}",
         lane=lane,
     )
+    st_res = staged.get("result") or {}
+    val = st_res.get("validation") or {}
+    passed = bool(val.get("passed"))
     return {
-        "ok": True,
+        "ok": passed,
+        "status": "ready_for_review" if passed else "blocked",
+        "blockers": [
+            str(c.get("detail") or c.get("name")) for c in val.get("checks", []) if not c.get("ok")
+        ],
         "release_id": rel_id,
         "changeset_id": staged.get("changeset_id"),
         "cover": cover,
-        "staged": staged.get("result"),
+        "staged": st_res,
     }
 
 
@@ -234,31 +243,39 @@ def _build_coach_prompt_safe(
         return raw
 
 
-def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
-    raw = req.prompt.strip()
-    low = raw.lower()
+def _work_base_revision(host: MegaAppHost, work_id: str | None) -> str:
+    if not work_id:
+        return ""
+    try:
+        return str(host.vault.get_work_bundle(work_id)["work"].get("updated_at") or "")
+    except KeyError:
+        return ""
+
+
+def _handle_undo_intent(
+    host: MegaAppHost, low: str, work_scope: str | None
+) -> dict[str, Any] | None:
     if low in ("undo", "undo that", "undo last"):
-        res = host.vault.undo()
-        return {
-            "ok": True,
-            "reply": res.get("summary") or "Undone.",
-            "action": "refresh",
-            "undo": res,
-        }
-    if low in ("redo", "redo that"):
-        res = host.vault.redo()
-        return {
-            "ok": True,
-            "reply": res.get("summary") or "Redone.",
-            "action": "refresh",
-            "redo": res,
-        }
-    if created := _match_create_work(host, raw, low):
-        return created
-    if (
-        req.active_work_id
-        and "cover" in low
-        and any(k in low for k in ("design", "open", "sync", "render", "show", "make"))
+        key, res = "undo", host.vault.undo(scope=work_scope)
+    elif low in ("redo", "redo that"):
+        key, res = "redo", host.vault.redo(scope=work_scope)
+    else:
+        return None
+    return {
+        "ok": bool(res.get("ok")),
+        "reply": res.get("summary") or res.get("message") or f"{key.title()} complete.",
+        "action": "refresh",
+        key: res,
+    }
+
+
+def _handle_work_shortcut(
+    host: MegaAppHost, req: IntentReq, raw: str, low: str
+) -> dict[str, Any] | None:
+    if not req.active_work_id:
+        return None
+    if "cover" in low and any(
+        k in low for k in ("design", "open", "sync", "render", "show", "make")
     ):
         cov = sync_work_cover(host, req.active_work_id, lane=req.lane)
         return {
@@ -268,7 +285,7 @@ def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
             "studio": "cover",
             "cover": cov,
         }
-    if req.active_work_id and ("milestone" in low or "save draft" in low):
+    if "milestone" in low or "save draft" in low:
         name = raw.split(":", 1)[1].strip() if ":" in raw else "Saved Draft"
         ms = host.vault.save_milestone(req.active_work_id, name=name)
         return {
@@ -277,12 +294,34 @@ def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
             "action": "refresh",
             "milestone": ms,
         }
-    if opened := _match_open_work(host, low):
-        return opened
+    return None
+
+
+def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
+    raw, work_scope = (
+        req.prompt.strip(),
+        (f"work:{req.active_work_id}" if req.active_work_id else None),
+    )
+    low = raw.lower()
+    for shortcut in (
+        _handle_undo_intent(host, low, work_scope),
+        _match_create_work(host, raw, low),
+        _handle_work_shortcut(host, req, raw, low),
+        _match_open_work(host, low),
+    ):
+        if shortcut is not None:
+            return shortcut
+    base_rev = _work_base_revision(host, req.active_work_id)
     res = host.handle_prompt(
-        _build_coach_prompt_safe(host, req.active_work_id, raw, req.history), lane=req.lane
+        _build_coach_prompt_safe(host, req.active_work_id, raw, req.history),
+        scope=work_scope or "",
+        lane=req.lane,
     )
     clean_md, proposals = parse_coach_proposals(str(res.get("reply") or "Done."))
+    if req.active_work_id:
+        proposals = [
+            {**p, "work_id": req.active_work_id, "base_revision": base_rev} for p in proposals
+        ]
     return {
         "ok": True,
         "reply": clean_md,
@@ -358,10 +397,13 @@ def _register_vault_crud_routes(
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
         bundle = run_or_http(lambda: host.vault.update_work(work_id, body.patch))
-        cover_sync = (
-            sync_work_cover(host, work_id) if bundle["work"].get("cover_project_id") else None
-        )
-        return {"ok": True, "bundle": bundle, "cover_sync": cover_sync}
+        return {
+            "ok": True,
+            "bundle": bundle,
+            "cover_sync": sync_work_cover(host, work_id)
+            if bundle["work"].get("cover_project_id")
+            else None,
+        }
 
 
 def _register_vault_section_routes(
@@ -498,6 +540,11 @@ def _register_vault_world_and_history_routes(
         return {"ok": True, "item": item, "bundle": host.vault.get_work_bundle(work_id)}
 
 
+def _opt_work_scope(body: dict[str, Any] | None, work_id: str | None) -> str | None:
+    wid = work_id or (str(body.get("work_id") or "") if isinstance(body, dict) else "")
+    return f"work:{wid}" if wid else None
+
+
 def _register_vault_studio_routes(
     app: FastAPI, host: MegaAppHost, check_mutation: Any, run_or_http: Any
 ) -> None:
@@ -542,12 +589,16 @@ def _register_vault_studio_routes(
         check_mutation(sov_shell_session, x_sov_shell_token)
         lane = str(body.get("lane") or "qwen-aule-local")
         staged = run_or_http(lambda: stage_work_release(host, work_id, lane=lane))
+        if not staged.get("ok"):
+            return {
+                "ok": False,
+                "status": "blocked",
+                "blockers": staged.get("blockers") or [],
+                "staged": staged,
+            }
         gw = host.call_tool(
             "publish.assemble_release",
-            {
-                "release_id": staged["release_id"],
-                "expected_changeset_id": staged["changeset_id"],
-            },
+            {"release_id": staged["release_id"], "expected_changeset_id": staged["changeset_id"]},
             scope=f"release:{staged['release_id']}",
             lane=lane,
         )
@@ -555,20 +606,28 @@ def _register_vault_studio_routes(
 
     @app.post("/api/vault/undo")
     def vault_undo(
+        body: dict[str, Any] | None = None,
+        work_id: str | None = None,
         sov_shell_session: str | None = Cookie(default=None),
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
-        return host.vault.undo()
+        return host.vault.undo(scope=_opt_work_scope(body, work_id))
 
     @app.post("/api/vault/redo")
     def vault_redo(
+        body: dict[str, Any] | None = None,
+        work_id: str | None = None,
         sov_shell_session: str | None = Cookie(default=None),
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
-        return host.vault.redo()
+        return host.vault.redo(scope=_opt_work_scope(body, work_id))
 
+
+def _register_vault_lifecycle_routes(
+    app: FastAPI, host: MegaAppHost, check_mutation: Any, run_or_http: Any
+) -> None:
     @app.post("/api/vault/works/{work_id}/outline/apply")
     def vault_apply_outline(
         work_id: str,
@@ -577,12 +636,14 @@ def _register_vault_studio_routes(
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
-        style = _req_str(body, "style", 64)
         return {
             "ok": True,
             "bundle": run_or_http(
                 lambda: apply_outline_style_op(
-                    host.vault, work_id, style, seed_beats=bool(body.get("seed_beats", True))
+                    host.vault,
+                    work_id,
+                    _req_str(body, "style", 64),
+                    seed_beats=bool(body.get("seed_beats", True)),
                 )
             ),
         }
@@ -624,16 +685,22 @@ def _register_vault_studio_routes(
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
-        items = body.get("proposals")
-        if not isinstance(items, list):
-            single = body.get("proposal")
-            items = [single] if isinstance(single, dict) else []
+        raw_items = body.get("proposals")
+        items = (
+            raw_items
+            if isinstance(raw_items, list)
+            else ([body["proposal"]] if isinstance(body.get("proposal"), dict) else [])
+        )
         if not items:
             raise HTTPException(status_code=400, detail="missing_proposals")
-
+        exp_rev = str(body.get("expected_revision") or body.get("base_revision") or "") or None
         return {
             "ok": True,
-            "bundle": run_or_http(lambda: apply_coach_proposals_atomic(host.vault, work_id, items)),
+            "bundle": run_or_http(
+                lambda: apply_coach_proposals_atomic(
+                    host.vault, work_id, items, expected_revision=exp_rev
+                )
+            ),
         }
 
     @app.post("/api/vault/intent")
@@ -659,3 +726,4 @@ def register_vault_routes(
     _register_vault_section_routes(app, host, check_mutation, run_or_http)
     _register_vault_world_and_history_routes(app, host, check_mutation, run_or_http)
     _register_vault_studio_routes(app, host, check_mutation, run_or_http)
+    _register_vault_lifecycle_routes(app, host, check_mutation, run_or_http)

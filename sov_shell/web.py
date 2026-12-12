@@ -37,44 +37,42 @@ _APP_CSP = (
 )
 
 
-class ToolCallBody(BaseModel):
+class _StrictBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class ToolCallBody(_StrictBody):
     tool: str
     arguments: dict[str, Any] = {}
     scope: str = ""
     lane: str = "qwen-aule-local"
 
 
-class PromptBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class PromptBody(_StrictBody):
     message: str
     scope: str = ""
     lane: str = "qwen-aule-local"
 
 
-class ApprovalBody(BaseModel):
+class ApprovalBody(_StrictBody):
     """Server assigns resolved_by from authenticated identity (never client-supplied)."""
 
-    model_config = ConfigDict(extra="forbid")
     decision: str
     note: str = ""
 
 
-class BridgeSessionBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class BridgeSessionBody(_StrictBody):
     widget_uri: str
     frame_id: str
     bound_scope: str = ""
 
 
-class BridgeRevokeBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class BridgeRevokeBody(_StrictBody):
     bridge_token: str
     frame_id: str = ""
 
 
-class BridgeCallBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class BridgeCallBody(_StrictBody):
     bridge_token: str
     frame_id: str
     widget_uri: str
@@ -84,19 +82,20 @@ class BridgeCallBody(BaseModel):
 
 
 def _safe_file(base_dir: Path, entity_id: str, filename: str) -> Path:
-    if not _SAFE_ID_RE.fullmatch(entity_id) or not _SAFE_FILE_RE.fullmatch(filename):
-        raise HTTPException(status_code=400, detail="Invalid path component")
-    if ".." in filename or Path(filename).suffix.lower() not in _ALLOWED_EXTS:
-        raise HTTPException(status_code=400, detail="Disallowed filename")
+    if (
+        not _SAFE_ID_RE.fullmatch(entity_id)
+        or not _SAFE_FILE_RE.fullmatch(filename)
+        or ".." in filename
+        or Path(filename).suffix.lower() not in _ALLOWED_EXTS
+    ):
+        raise HTTPException(status_code=400, detail="Invalid or disallowed path component")
     root = base_dir.resolve()
     sub = (root / entity_id).resolve()
     if not sub.is_relative_to(root):
         raise HTTPException(status_code=400, detail="Invalid path")
     cand = sub / filename
-    if cand.is_symlink():
-        raise HTTPException(status_code=404, detail="File not found")
     target = cand.resolve()
-    if not target.is_relative_to(sub) or not target.is_file():
+    if cand.is_symlink() or not target.is_relative_to(sub) or not target.is_file():
         raise HTTPException(status_code=404, detail="File not found")
     return target
 
@@ -164,17 +163,19 @@ def _register_bridge_routes(
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         _check_mutation_auth(session_secret, csrf_token, sov_shell_session, x_sov_shell_token)
-        out = _run_or_http(
-            lambda: host.call_bridge_tool(
-                bridge_token=body.bridge_token,
-                frame_id=body.frame_id,
-                widget_uri=body.widget_uri,
-                tool_name=body.tool,
-                args=body.arguments,
-                scope=body.scope,
-            )
-        )
-        return {"gateway": out, "status": host.status_snapshot()}
+        return {
+            "gateway": _run_or_http(
+                lambda: host.call_bridge_tool(
+                    bridge_token=body.bridge_token,
+                    frame_id=body.frame_id,
+                    widget_uri=body.widget_uri,
+                    tool_name=body.tool,
+                    args=body.arguments,
+                    scope=body.scope,
+                )
+            ),
+            "status": host.status_snapshot(),
+        }
 
 
 def _register_routes(app: FastAPI, host: MegaAppHost, session_secret: str, csrf_token: str) -> None:
@@ -219,10 +220,12 @@ def _register_routes(app: FastAPI, host: MegaAppHost, session_secret: str, csrf_
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         _check_mutation_auth(session_secret, csrf_token, sov_shell_session, x_sov_shell_token)
-        out = _run_or_http(
-            lambda: host.call_tool(body.tool, body.arguments, scope=body.scope, lane=body.lane)
-        )
-        return {"gateway": out, "status": host.status_snapshot()}
+        return {
+            "gateway": _run_or_http(
+                lambda: host.call_tool(body.tool, body.arguments, scope=body.scope, lane=body.lane)
+            ),
+            "status": host.status_snapshot(),
+        }
 
     @app.post("/api/prompt")
     def prompt(
@@ -231,10 +234,12 @@ def _register_routes(app: FastAPI, host: MegaAppHost, session_secret: str, csrf_
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         _check_mutation_auth(session_secret, csrf_token, sov_shell_session, x_sov_shell_token)
-        out = _run_or_http(
-            lambda: host.handle_prompt(body.message, scope=body.scope, lane=body.lane)
-        )
-        return {"turn": out, "status": host.status_snapshot()}
+        return {
+            "turn": _run_or_http(
+                lambda: host.handle_prompt(body.message, scope=body.scope, lane=body.lane)
+            ),
+            "status": host.status_snapshot(),
+        }
 
     @app.post("/api/approvals/{ticket_id}")
     def decide_approval(
@@ -247,16 +252,19 @@ def _register_routes(app: FastAPI, host: MegaAppHost, session_secret: str, csrf_
         _check_mutation_auth(session_secret, csrf_token, sov_shell_session, x_sov_shell_token)
         trusted_hdr = os.environ.get("SOV_SHELL_TRUSTED_IDENTITY_HEADER", "").strip()
         peer_ip = request.client.host if request.client else ""
-        if trusted_hdr and peer_ip in ("127.0.0.1", "::1"):
-            approver = (request.headers.get(trusted_hdr) or "").strip() or "local-owner"
-        else:
-            approver = "local-owner"
-        out = _run_or_http(
-            lambda: host.decide_confirmation(
-                ticket_id, decision=body.decision, resolved_by=approver, note=body.note
-            )
+        approver = (
+            (request.headers.get(trusted_hdr) or "").strip() or "local-owner"
+            if trusted_hdr and peer_ip in ("127.0.0.1", "::1")
+            else "local-owner"
         )
-        return {"decision": out, "status": host.status_snapshot()}
+        return {
+            "decision": _run_or_http(
+                lambda: host.decide_confirmation(
+                    ticket_id, decision=body.decision, resolved_by=approver, note=body.note
+                )
+            ),
+            "status": host.status_snapshot(),
+        }
 
     @app.get("/api/ui/{expert_id}/{widget_name}", response_class=HTMLResponse)
     def ui_widget(
@@ -267,9 +275,10 @@ def _register_routes(app: FastAPI, host: MegaAppHost, session_secret: str, csrf_
         _check_session(session_secret, sov_shell_session)
         if not _SAFE_ID_RE.fullmatch(expert_id) or not _SAFE_ID_RE.fullmatch(widget_name):
             raise HTTPException(status_code=400, detail="Invalid widget URI")
-        uri = f"ui://{expert_id}/{widget_name}"
-        html = _run_or_http(lambda: host.read_ui_resource(uri))
-        return HTMLResponse(html, headers={"Content-Security-Policy": _WIDGET_CSP})
+        return HTMLResponse(
+            _run_or_http(lambda: host.read_ui_resource(f"ui://{expert_id}/{widget_name}")),
+            headers={"Content-Security-Policy": _WIDGET_CSP},
+        )
 
     @app.get("/api/cover-files/{project_id}/{filename}")
     def cover_file(

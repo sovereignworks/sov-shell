@@ -295,10 +295,25 @@ def apply_coach_proposal(vault: Any, work_id: str, proposal: dict[str, Any]) -> 
 
 
 def apply_coach_proposals_atomic(
-    vault: Any, work_id: str, proposals: list[dict[str, Any]]
+    vault: Any,
+    work_id: str,
+    proposals: list[dict[str, Any]],
+    *,
+    expected_revision: str | None = None,
 ) -> dict[str, Any]:
     """Apply 1..N approved Story Coach proposals in one SQLite transaction and one Undo entry."""
     items = proposals[:8]
+    current_rev = str(vault.get_work_bundle(work_id)["work"].get("updated_at") or "")
+    target_rev = expected_revision or next(
+        (
+            str(p.get("base_revision") or "")
+            for p in items
+            if isinstance(p, dict) and p.get("base_revision")
+        ),
+        "",
+    )
+    if target_rev and current_rev and target_rev != current_rev:
+        raise ValueError(f"stale_proposal_revision: expected {target_rev}, current {current_rev}")
     summary = (
         f"Applied {len(items)} Story Coach proposals"
         if len(items) > 1

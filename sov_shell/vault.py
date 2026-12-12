@@ -58,7 +58,7 @@ class UnifiedVault:
         if self._batch_ops is not None:
             self._batch_ops.extend(ops)
             return 0
-        self._conn.execute("DELETE FROM vault_undo WHERE undone = 1")
+        self._conn.execute("DELETE FROM vault_undo WHERE undone = 1 AND scope = ?", (scope,))
         cur = self._conn.execute(
             "INSERT INTO vault_undo (scope, summary, ops_json, created_at) VALUES (?, ?, ?, ?)",
             (scope, summary, json.dumps(ops), now_iso()),
@@ -695,31 +695,31 @@ class UnifiedVault:
             self._commit()
             return self.get_work_bundle(work_id)
 
-    def undo(self) -> dict[str, Any]:
+    def _step_undo(self, direction: str, scope: str | None = None) -> dict[str, Any]:
+        is_undo = direction == "undo"
+        src_u, dst_u, order = (0, 1, "DESC") if is_undo else (1, 0, "ASC")
         with self._lock:
-            row = self._conn.execute(
-                "SELECT * FROM vault_undo WHERE undone=0 ORDER BY seq DESC LIMIT 1"
-            ).fetchone()
+            sql = f"SELECT * FROM vault_undo WHERE undone=?{' AND scope=?' if scope else ''} ORDER BY seq {order} LIMIT 1"
+            row = self._conn.execute(sql, (src_u, scope) if scope else (src_u,)).fetchone()
             if not row:
-                return {"ok": False, "message": "Nothing to undo."}
-            for op in reversed(json.loads(row["ops_json"])):
-                self._apply_raw(op["table"], op["row_id"], op["before"])
-            self._conn.execute("UPDATE vault_undo SET undone=1 WHERE seq=?", (row["seq"],))
+                return {"ok": False, "message": f"Nothing to {direction}."}
+            ops = json.loads(row["ops_json"])
+            for op in reversed(ops) if is_undo else ops:
+                self._apply_raw(op["table"], op["row_id"], op["before" if is_undo else "after"])
+            self._conn.execute("UPDATE vault_undo SET undone=? WHERE seq=?", (dst_u, row["seq"]))
             self._conn.commit()
-            return {"ok": True, "action": "undo", "summary": row["summary"], "scope": row["scope"]}
+            return {
+                "ok": True,
+                "action": direction,
+                "summary": row["summary"],
+                "scope": row["scope"],
+            }
 
-    def redo(self) -> dict[str, Any]:
-        with self._lock:
-            row = self._conn.execute(
-                "SELECT * FROM vault_undo WHERE undone=1 ORDER BY seq ASC LIMIT 1"
-            ).fetchone()
-            if not row:
-                return {"ok": False, "message": "Nothing to redo."}
-            for op in json.loads(row["ops_json"]):
-                self._apply_raw(op["table"], op["row_id"], op["after"])
-            self._conn.execute("UPDATE vault_undo SET undone=0 WHERE seq=?", (row["seq"],))
-            self._conn.commit()
-            return {"ok": True, "action": "redo", "summary": row["summary"], "scope": row["scope"]}
+    def undo(self, *, scope: str | None = None) -> dict[str, Any]:
+        return self._step_undo("undo", scope=scope)
+
+    def redo(self, *, scope: str | None = None) -> dict[str, Any]:
+        return self._step_undo("redo", scope=scope)
 
     def get_work_bundle(self, work_id: str) -> dict[str, Any]:
         with self._lock:
@@ -768,11 +768,16 @@ class UnifiedVault:
             wc = sum(int(s["word_count"]) for s in sections)
             pages, spine = estimate_pages_and_spine(wc, work["paper_stock"])
             work.update(word_count=wc, estimated_pages=pages, spine_width_in=spine)
+            work_scope = f"work:{work_id}"
             undo_cnt = int(
-                self._conn.execute("SELECT COUNT(*) FROM vault_undo WHERE undone=0").fetchone()[0]
+                self._conn.execute(
+                    "SELECT COUNT(*) FROM vault_undo WHERE undone=0 AND scope=?", (work_scope,)
+                ).fetchone()[0]
             )
             redo_cnt = int(
-                self._conn.execute("SELECT COUNT(*) FROM vault_undo WHERE undone=1").fetchone()[0]
+                self._conn.execute(
+                    "SELECT COUNT(*) FROM vault_undo WHERE undone=1 AND scope=?", (work_scope,)
+                ).fetchone()[0]
             )
             diags = compute_diagnostics(work, sections, entries)
             return {
