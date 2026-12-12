@@ -88,11 +88,57 @@ def test_two_books_strict_work_isolation_undo_session_and_revision_proposals(
         sid_b = app.state.host.session_for(f"work:{b_id}")
         assert sid_a != sid_b
 
-        # Proposals carry base_revision; editing the work invalidates stale proposals!
+        # Proposals carry base_revision; section edits ALSO invalidate stale proposals,
+        # batch validation rejects ANY stale item, and cross-work swain_backfill is blocked!
         props = resp_a["proposals"]
         assert props and props[0]["base_revision"]
-        client.patch(
-            f"/api/vault/works/{a_id}", json={"patch": {"premise": "Newer edit"}}, headers=headers
+        b_sec = client.post(
+            f"/api/vault/works/{b_id}/sections",
+            json={"title": "Book B Scene", "prose": "B prose"},
+            headers=headers,
+        ).json()["section"]["id"]
+        cross_swain = client.post(
+            f"/api/vault/works/{a_id}/proposals/apply",
+            json={
+                "proposals": [
+                    {
+                        "kind": "swain_backfill",
+                        "base_revision": props[0]["base_revision"],
+                        "payload": {"section_id": b_sec, "swain": {"goal": "Hijack B"}},
+                    }
+                ]
+            },
+            headers=headers,
+        )
+        assert (
+            cross_swain.status_code == 403 and "section_not_in_work" in cross_swain.json()["detail"]
+        )
+
+        mixed_batch = client.post(
+            f"/api/vault/works/{a_id}/proposals/apply",
+            json={
+                "proposals": [
+                    {
+                        "kind": "vision_patch",
+                        "base_revision": props[0]["base_revision"],
+                        "payload": {"logline": "fresh"},
+                    },
+                    {
+                        "kind": "vision_patch",
+                        "base_revision": "stale-rev",
+                        "payload": {"logline": "stale"},
+                    },
+                ]
+            },
+            headers=headers,
+        )
+        assert (
+            mixed_batch.status_code == 422
+            and "stale_proposal_revision" in mixed_batch.json()["detail"]
+        )
+
+        client.post(
+            f"/api/vault/works/{a_id}/sections", json={"title": "New Scene"}, headers=headers
         )
         stale_apply = client.post(
             f"/api/vault/works/{a_id}/proposals/apply",
@@ -101,6 +147,21 @@ def test_two_books_strict_work_isolation_undo_session_and_revision_proposals(
         )
         assert stale_apply.status_code == 422
         assert "stale_proposal_revision" in stale_apply.json()["detail"]
+
+        # Intent shortcuts MUST evaluate lazily: "Create a novel called Milestone" MUST NOT mutate active book A!
+        before_draft_a = client.get(f"/api/vault/works/{a_id}").json()["bundle"]["work"][
+            "active_draft_name"
+        ]
+        cr_ms = client.post(
+            "/api/vault/intent",
+            json={"prompt": "Create a novel called Milestone", "active_work_id": a_id},
+            headers=headers,
+        )
+        assert cr_ms.status_code == 200 and cr_ms.json()["action"] == "open_work"
+        after_draft_a = client.get(f"/api/vault/works/{a_id}").json()["bundle"]["work"][
+            "active_draft_name"
+        ]
+        assert after_draft_a == before_draft_a
     finally:
         app.state.host.close()
 

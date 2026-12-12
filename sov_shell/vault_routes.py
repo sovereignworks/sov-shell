@@ -12,6 +12,7 @@ from sov_shell.coach import (
     apply_coach_proposals_atomic,
     build_story_coach_prompt,
     parse_coach_proposals,
+    work_revision,
 )
 from sov_shell.host import MegaAppHost
 from sov_shell.lifecycle import advance_stage_op, apply_outline_style_op, start_next_draft_op
@@ -244,10 +245,8 @@ def _build_coach_prompt_safe(
 
 
 def _work_base_revision(host: MegaAppHost, work_id: str | None) -> str:
-    if not work_id:
-        return ""
     try:
-        return str(host.vault.get_work_bundle(work_id)["work"].get("updated_at") or "")
+        return work_revision(host.vault.get_work_bundle(work_id)) if work_id else ""
     except KeyError:
         return ""
 
@@ -303,13 +302,13 @@ def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
         (f"work:{req.active_work_id}" if req.active_work_id else None),
     )
     low = raw.lower()
-    for shortcut in (
-        _handle_undo_intent(host, low, work_scope),
-        _match_create_work(host, raw, low),
-        _handle_work_shortcut(host, req, raw, low),
-        _match_open_work(host, low),
+    for match_fn in (
+        lambda: _handle_undo_intent(host, low, work_scope),
+        lambda: _match_create_work(host, raw, low),
+        lambda: _handle_work_shortcut(host, req, raw, low),
+        lambda: _match_open_work(host, low),
     ):
-        if shortcut is not None:
+        if (shortcut := match_fn()) is not None:
             return shortcut
     base_rev = _work_base_revision(host, req.active_work_id)
     res = host.handle_prompt(
@@ -417,7 +416,6 @@ def _register_vault_section_routes(
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
-        sw = body.get("swain")
         sec = run_or_http(
             lambda: host.vault.add_section(
                 work_id,
@@ -430,7 +428,7 @@ def _register_vault_section_routes(
                 act_title=str(body.get("act_title") or "Act I"),
                 chapter_title=str(body.get("chapter_title") or "Chapter 1"),
                 beat_type=str(body.get("beat_type") or "scene"),
-                swain=sw if isinstance(sw, dict) else None,
+                swain=body["swain"] if isinstance(body.get("swain"), dict) else None,
             )
         )
         return {"ok": True, "section": sec, "bundle": host.vault.get_work_bundle(work_id)}
@@ -541,8 +539,11 @@ def _register_vault_world_and_history_routes(
 
 
 def _opt_work_scope(body: dict[str, Any] | None, work_id: str | None) -> str | None:
-    wid = work_id or (str(body.get("work_id") or "") if isinstance(body, dict) else "")
-    return f"work:{wid}" if wid else None
+    return (
+        f"work:{wid}"
+        if (wid := work_id or (str(body.get("work_id") or "") if isinstance(body, dict) else ""))
+        else None
+    )
 
 
 def _register_vault_studio_routes(

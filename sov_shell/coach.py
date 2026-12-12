@@ -262,10 +262,19 @@ def _apply_outline_beat(vault: Any, work_id: str, payload: dict[str, Any]) -> No
     )
 
 
-def _apply_swain_backfill(vault: Any, payload: dict[str, Any]) -> None:
+def work_revision(bundle: dict[str, Any]) -> str:
+    sec_sig = ",".join(
+        f"{s.get('id')}:{s.get('updated_at') or ''}" for s in (bundle.get("sections") or [])
+    )
+    return f"{bundle['work'].get('updated_at') or ''}|{sec_sig}"
+
+
+def _apply_swain_backfill(vault: Any, work_id: str, payload: dict[str, Any]) -> None:
     sec_id, sw = str(payload.get("section_id") or "").strip(), payload.get("swain")
     if not sec_id or not isinstance(sw, dict):
         raise ValueError("swain_backfill_requires_section_and_swain")
+    if not any(s.get("id") == sec_id for s in vault.get_work_bundle(work_id).get("sections") or []):
+        raise PermissionError(f"section_not_in_work:{sec_id}")
     vault.update_section(sec_id, {"swain": sw})
 
 
@@ -275,7 +284,7 @@ def apply_coach_proposal(vault: Any, work_id: str, proposal: dict[str, Any]) -> 
     if kind not in _VALID_KINDS or not isinstance(payload, dict):
         raise ValueError(f"invalid_proposal:{kind}")
     world_id = str(vault.get_work_bundle(work_id)["work"]["world_id"])
-    handlers: dict[str, Any] = {
+    {
         "vision_patch": lambda: vault.update_work(
             work_id, {k: v for k, v in payload.items() if k in _VISION_KEYS and v not in (None, "")}
         ),
@@ -288,9 +297,8 @@ def apply_coach_proposal(vault: Any, work_id: str, proposal: dict[str, Any]) -> 
         "character_sheet": lambda: _apply_bible_entry(vault, world_id, kind, payload),
         "locale_sheet": lambda: _apply_bible_entry(vault, world_id, kind, payload),
         "outline_beat": lambda: _apply_outline_beat(vault, work_id, payload),
-        "swain_backfill": lambda: _apply_swain_backfill(vault, payload),
-    }
-    handlers[kind]()
+        "swain_backfill": lambda: _apply_swain_backfill(vault, work_id, payload),
+    }[kind]()
     return vault.get_work_bundle(work_id)
 
 
@@ -302,18 +310,16 @@ def apply_coach_proposals_atomic(
     expected_revision: str | None = None,
 ) -> dict[str, Any]:
     """Apply 1..N approved Story Coach proposals in one SQLite transaction and one Undo entry."""
-    items = proposals[:8]
-    current_rev = str(vault.get_work_bundle(work_id)["work"].get("updated_at") or "")
-    target_rev = expected_revision or next(
-        (
-            str(p.get("base_revision") or "")
-            for p in items
-            if isinstance(p, dict) and p.get("base_revision")
-        ),
-        "",
-    )
-    if target_rev and current_rev and target_rev != current_rev:
-        raise ValueError(f"stale_proposal_revision: expected {target_rev}, current {current_rev}")
+    items, current_rev = proposals[:8], work_revision(vault.get_work_bundle(work_id))
+    revs = ([expected_revision] if expected_revision else []) + [
+        str(p["base_revision"]) for p in items if isinstance(p, dict) and p.get("base_revision")
+    ]
+    if any(r != current_rev for r in revs):
+        raise ValueError("stale_proposal_revision")
+    if any(
+        isinstance(p, dict) and p.get("work_id") and str(p["work_id"]) != work_id for p in items
+    ):
+        raise PermissionError("proposal_work_id_mismatch")
     summary = (
         f"Applied {len(items)} Story Coach proposals"
         if len(items) > 1
