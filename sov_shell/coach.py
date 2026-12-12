@@ -24,6 +24,7 @@ _VALID_KINDS = frozenset(
         "locale_sheet",
         "outline_beat",
         "swain_backfill",
+        "command",
     }
 )
 _VISION_KEYS = frozenset(
@@ -278,8 +279,72 @@ def _apply_swain_backfill(vault: Any, work_id: str, payload: dict[str, Any]) -> 
     vault.update_section(sec_id, {"swain": sw})
 
 
-def apply_coach_proposal(vault: Any, work_id: str, proposal: dict[str, Any]) -> dict[str, Any]:
-    """Atomically apply one author-approved Story Coach Proposal Card into the Unified Vault."""
+def _validate_generic_command(
+    host: Any, payload: dict[str, Any]
+) -> tuple[str, dict[str, Any], str]:
+    if host is None:
+        raise ValueError("command_proposal_requires_host")
+    tool, args, scope = (
+        str(payload.get("tool") or "").strip(),
+        payload.get("arguments"),
+        str(payload.get("scope") or ""),
+    )
+    if not tool or not isinstance(args, dict):
+        raise ValueError("command_proposal_requires_tool_and_arguments")
+    host.scopes.validate_call(tool, args, scope)
+    return tool, args, scope
+
+
+def _apply_generic_command(host: Any, payload: dict[str, Any]) -> dict[str, Any]:
+    tool, args, scope = _validate_generic_command(host, payload)
+    res = host.call_tool(tool, args, scope=scope)
+    if not res.get("ok"):
+        raise ValueError(str(res.get("error") or res.get("status") or "command_failed"))
+    return res
+
+
+def _compensate_command(
+    host: Any, tool: str, args: dict[str, Any], scope: str, res: dict[str, Any]
+) -> None:
+    inner = res.get("result") if isinstance(res.get("result"), dict) else {}
+    if not (cs_id := res.get("changeset_id") or inner.get("changeset_id")):
+        return
+    if tool.startswith("codex.") and (sid := args.get("story_id") or inner.get("story_id")):
+        host.call_tool(
+            "codex.undo", {"story_id": sid, "expected_changeset_id": cs_id}, scope=f"book:{sid}"
+        )
+    elif tool.startswith("cover.") and (
+        pid := args.get("project_id") or (inner.get("project") or {}).get("project_id")
+    ):
+        host.call_tool("cover.undo", {"project_id": pid}, scope=f"cover:{pid}")
+    elif tool.startswith("publish.") and (rid := args.get("release_id") or inner.get("release_id")):
+        host.call_tool(
+            "publish.undo",
+            {"release_id": rid, "expected_changeset_id": cs_id},
+            scope=f"release:{rid}",
+        )
+
+
+def _run_command_proposals(
+    vault: Any, work_id: str, host: Any, cmd_items: list[dict[str, Any]], had_vault_ops: bool
+) -> None:
+    applied: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = []
+    try:
+        for prop in cmd_items:
+            tool, args, scope = _validate_generic_command(host, prop["payload"])
+            applied.append((tool, args, scope, _apply_generic_command(host, prop["payload"])))
+    except Exception:
+        for tool, args, scope, res in reversed(applied):
+            _compensate_command(host, tool, args, scope, res)
+        if had_vault_ops:
+            vault.undo(scope=f"work:{work_id}")
+        raise
+
+
+def apply_coach_proposal(
+    vault: Any, work_id: str, proposal: dict[str, Any], *, host: Any = None
+) -> dict[str, Any]:
+    """Atomically apply one author-approved Story Coach Proposal Card into the Unified Vault or Command Bus."""
     kind, payload = str(proposal.get("kind") or "").strip(), proposal.get("payload")
     if kind not in _VALID_KINDS or not isinstance(payload, dict):
         raise ValueError(f"invalid_proposal:{kind}")
@@ -298,8 +363,30 @@ def apply_coach_proposal(vault: Any, work_id: str, proposal: dict[str, Any]) -> 
         "locale_sheet": lambda: _apply_bible_entry(vault, world_id, kind, payload),
         "outline_beat": lambda: _apply_outline_beat(vault, work_id, payload),
         "swain_backfill": lambda: _apply_swain_backfill(vault, work_id, payload),
+        "command": lambda: _apply_generic_command(host, payload),
     }[kind]()
     return vault.get_work_bundle(work_id)
+
+
+def _validate_proposal_batch(
+    work_id: str, items: list[dict[str, Any]], host: Any
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    if any(
+        isinstance(p, dict) and p.get("work_id") and str(p["work_id"]) != work_id for p in items
+    ):
+        raise PermissionError("proposal_work_id_mismatch")
+    vault_items, cmd_items = [], []
+    for prop in items:
+        if isinstance(prop, dict) and prop.get("kind") == "command":
+            if not isinstance(prop.get("payload"), dict):
+                raise ValueError("invalid_proposal:command")
+            tool, _, _ = _validate_generic_command(host, prop["payload"])
+            if len(items) > 1 and not tool.startswith(("codex.", "cover.", "publish.")):
+                raise ValueError(f"non_atomic_command_in_batch:{tool}")
+            cmd_items.append(prop)
+        else:
+            vault_items.append(prop)
+    return vault_items, cmd_items
 
 
 def apply_coach_proposals_atomic(
@@ -308,24 +395,25 @@ def apply_coach_proposals_atomic(
     proposals: list[dict[str, Any]],
     *,
     expected_revision: str | None = None,
+    host: Any = None,
 ) -> dict[str, Any]:
-    """Apply 1..N approved Story Coach proposals in one SQLite transaction and one Undo entry."""
+    """Apply 1..N approved Story Coach proposals atomically (Vault first, validated commands second)."""
     items = proposals[:8]
     revs = ([expected_revision] if expected_revision else []) + [
         str(p["base_revision"]) for p in items if isinstance(p, dict) and p.get("base_revision")
     ]
-    if any(
-        isinstance(p, dict) and p.get("work_id") and str(p["work_id"]) != work_id for p in items
-    ):
-        raise PermissionError("proposal_work_id_mismatch")
+    vault_items, cmd_items = _validate_proposal_batch(work_id, items, host)
     summary = (
         f"Applied {len(items)} Story Coach proposals"
         if len(items) > 1
         else f"Applied proposal: {items[0].get('title', items[0].get('kind', 'update'))}"
     )
-    with atomic_batch(vault, f"work:{work_id}", summary):
-        if revs and set(revs) != {work_revision(vault.get_work_bundle(work_id))}:
-            raise ValueError("stale_proposal_revision")
-        for prop in items:
-            apply_coach_proposal(vault, work_id, prop)
+    if vault_items or revs:
+        with atomic_batch(vault, f"work:{work_id}", summary):
+            if revs and set(revs) != {work_revision(vault.get_work_bundle(work_id))}:
+                raise ValueError("stale_proposal_revision")
+            for prop in vault_items:
+                apply_coach_proposal(vault, work_id, prop, host=host)
+    if cmd_items:
+        _run_command_proposals(vault, work_id, host, cmd_items, bool(vault_items))
     return vault.get_work_bundle(work_id)

@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict
 from sov_expert.config import SubscriptionDisabledError
 
+from sov_shell.agent_native import ShellEventBus, register_agent_native_routes
 from sov_shell.host import MegaAppHost
 from sov_shell.vault_routes import register_vault_routes
 
@@ -345,6 +346,7 @@ def create_app(
         return resp
 
     app.state.host = host
+    app.state.event_bus = ShellEventBus()
     app.state.csrf_token = csrf_token
     app.state.session_secret = session_secret
     _register_routes(app, host, session_secret, csrf_token)
@@ -352,6 +354,14 @@ def create_app(
     register_vault_routes(
         app,
         host,
+        check_session=lambda c: _check_session(session_secret, c),
+        check_mutation=lambda c, t: _check_mutation_auth(session_secret, csrf_token, c, t),
+        run_or_http=_run_or_http,
+    )
+    register_agent_native_routes(
+        app,
+        host,
+        app.state.event_bus,
         check_session=lambda c: _check_session(session_secret, c),
         check_mutation=lambda c, t: _check_mutation_auth(session_secret, csrf_token, c, t),
         run_or_http=_run_or_http,
