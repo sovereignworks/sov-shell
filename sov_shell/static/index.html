@@ -603,7 +603,7 @@ const STAGE_LABELS = {
 };
 const state = {
   home: null, status: null, bundle: null, activeWorkId: null, activeSectionId: null,
-  showBible: false, focusMode: false, proseDirty: false, swainDirty: false,
+  showBible: false, focusMode: false, proseDirty: false, swainDirty: false, _navSeq: 0,
   chatsByWork: {}, selectedLane: "qwen-aule-local", lastUiStateKey: "", codexStoryByWork: {}
 };
 try { state.codexStoryByWork = JSON.parse(localStorage.getItem("sov_codex_story_map") || "{}") || {}; } catch {}
@@ -657,6 +657,34 @@ async function flushDirtyProse(force = false) {
   state.bundle = r.bundle;
   setProseDirty(false);
   return true;
+}
+
+async function flushDirtySwain(force = false) {
+  if ((!state.swainDirty && !force) || !state.activeSectionId || !state.bundle) return false;
+  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
+    patch: {
+      title: document.getElementById("swTitle").value.trim(), act_title: document.getElementById("swAct").value.trim(),
+      chapter_title: document.getElementById("swChap").value.trim(), beat_goal: document.getElementById("swGoalSum").value,
+      beat_type: document.getElementById("swBeatType").value, pov: document.getElementById("swPov").value,
+      location: document.getElementById("swLoc").value, timeline_date: document.getElementById("swDate").value.trim(),
+      include_in_edition: document.getElementById("swIncludeEdition").checked,
+      swain: {
+        goal: document.getElementById("swGoal").value, conflict: document.getElementById("swConflict").value,
+        disaster: document.getElementById("swDisaster").value, emotion: document.getElementById("swEmotion").value,
+        thought: document.getElementById("swThought").value, decision: document.getElementById("swDecision").value,
+        action_to_new_goal: document.getElementById("swAction").value, day_number: document.getElementById("swDay").value.trim()
+      }
+    }
+  });
+  state.bundle = r.bundle;
+  setSwainDirty(false);
+  return true;
+}
+
+async function flushDirtyEdits() {
+  const a = await flushDirtyProse();
+  const b = await flushDirtySwain();
+  return a || b;
 }
 
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[m])); }
@@ -849,6 +877,7 @@ async function loadHome() {
 }
 
 function showHome() {
+  state._navSeq = (state._navSeq || 0) + 1;
   state.activeWorkId = null;
   state.activeSectionId = null;
   setSwainDirty(false);
@@ -864,7 +893,9 @@ function showHome() {
 }
 
 async function openWork(workId) {
+  const navSeq = ++state._navSeq;
   const data = await apiGet(`/api/vault/works/${encodeURIComponent(workId)}`);
+  if (state._navSeq !== navSeq) return;
   state.bundle = data.bundle;
   state.activeWorkId = workId;
   state.showBible = false;
@@ -975,7 +1006,7 @@ function renderWorkspace(b) {
       return;
     }
     document.getElementById("lockToast").classList.add("hidden");
-    await flushDirtyProse();
+    await flushDirtyEdits();
     const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { phase: btn.dataset.step } });
     state.bundle = r.bundle; state.showBible = false;
     renderActiveView();
@@ -994,7 +1025,7 @@ function renderWorkspace(b) {
   const adv = document.getElementById("btnAdvanceStage");
   if (adv) adv.addEventListener("click", async () => {
     try {
-      await flushDirtyProse();
+      await flushDirtyEdits();
       const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/stage/advance`, {});
       state.bundle = r.bundle;
       renderActiveView();
@@ -1009,7 +1040,7 @@ function renderWorkspace(b) {
       <button type="button" id="ndDraft">Return to Stage 3: Drafting</button>
       <button type="button" id="ndPre">Return to Stage 1: Vision &amp; Basics</button>
     </div>`));
-  const bindNd = (id, ret) => { const el = document.getElementById(id); if (el) el.addEventListener("click", async () => { await flushDirtyProse(); const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/drafts/next`, { return_to: ret }); state.bundle = r.bundle; closeModal(); renderActiveView(); }); };
+  const bindNd = (id, ret) => { const el = document.getElementById(id); if (el) el.addEventListener("click", async () => { await flushDirtyEdits(); const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/drafts/next`, { return_to: ret }); state.bundle = r.bundle; closeModal(); renderActiveView(); }); };
   bindNd("ndPlan", "planning"); bindNd("ndDraft", "drafting"); bindNd("ndPre", "prewriting");
 
   // Show active stage app container
@@ -1037,7 +1068,7 @@ function renderWorkspace(b) {
     ).join("");
   }).join("") || `<div class="small muted">No scenes yet.</div>`;
   sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", async () => {
-    await flushDirtyProse();
+    await flushDirtyEdits();
     state.activeSectionId = el.dataset.sid; state.showBible = false; renderWorkspace(state.bundle);
   }));
 
@@ -1151,7 +1182,7 @@ function renderWorkspace(b) {
 async function sendCoachMessage(rawText, feedId) {
   const txt = (rawText || "").trim();
   if (!txt) return;
-  await flushDirtyProse();
+  await flushDirtyEdits();
   const chat = workChat(state.activeWorkId);
   const history = chat.slice(-6).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.text }));
   chat.push({ role: "user", text: txt });
@@ -1177,9 +1208,9 @@ async function sendCoachMessage(rawText, feedId) {
 }
 
 /* Wire Events */
-document.getElementById("btnHome").addEventListener("click", async () => { await flushDirtyProse(); showHome(); });
+document.getElementById("btnHome").addEventListener("click", async () => { await flushDirtyEdits(); showHome(); });
 document.getElementById("btnObBackHome").addEventListener("click", showHome);
-document.getElementById("workSelect").addEventListener("change", async e => { await flushDirtyProse(); if (e.target.value) openWork(e.target.value); else showHome(); });
+document.getElementById("workSelect").addEventListener("change", async e => { await flushDirtyEdits(); if (e.target.value) openWork(e.target.value); else showHome(); });
 document.getElementById("btnToggleRail").addEventListener("click", () => document.getElementById("viewStudio").classList.toggle("rail-closed"));
 for (const id of ["obLaneSelect", "laneSelect"]) {
   document.getElementById(id).addEventListener("change", e => {
@@ -1360,28 +1391,6 @@ document.getElementById("swIncludeEdition").addEventListener("change", e => {
   if (el) el.addEventListener("input", () => setSwainDirty(true));
 });
 
-async function flushDirtySwain(force = false) {
-  if ((!state.swainDirty && !force) || !state.activeSectionId || !state.bundle) return false;
-  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
-    patch: {
-      title: document.getElementById("swTitle").value.trim(), act_title: document.getElementById("swAct").value.trim(),
-      chapter_title: document.getElementById("swChap").value.trim(), beat_goal: document.getElementById("swGoalSum").value,
-      beat_type: document.getElementById("swBeatType").value, pov: document.getElementById("swPov").value,
-      location: document.getElementById("swLoc").value, timeline_date: document.getElementById("swDate").value.trim(),
-      include_in_edition: document.getElementById("swIncludeEdition").checked,
-      swain: {
-        goal: document.getElementById("swGoal").value, conflict: document.getElementById("swConflict").value,
-        disaster: document.getElementById("swDisaster").value, emotion: document.getElementById("swEmotion").value,
-        thought: document.getElementById("swThought").value, decision: document.getElementById("swDecision").value,
-        action_to_new_goal: document.getElementById("swAction").value, day_number: document.getElementById("swDay").value.trim()
-      }
-    }
-  });
-  state.bundle = r.bundle;
-  setSwainDirty(false);
-  return true;
-}
-
 document.getElementById("btnSaveSwain").addEventListener("click", async () => {
   if (await flushDirtySwain(true)) renderActiveView();
 });
@@ -1392,9 +1401,9 @@ async function addNewBeat(btype) {
   });
   state.bundle = r.bundle; state.activeSectionId = r.section.id; state.showBible = false; renderActiveView();
 }
-document.getElementById("btnAddScene").addEventListener("click", async () => { await flushDirtyProse(); await addNewBeat("scene"); });
-document.getElementById("btnAddSequel").addEventListener("click", async () => { await flushDirtyProse(); await addNewBeat("sequel"); });
-document.getElementById("btnToggleBible").addEventListener("click", async () => { await flushDirtyProse(); state.showBible = true; renderWorkspace(state.bundle); });
+document.getElementById("btnAddScene").addEventListener("click", async () => { await flushDirtyEdits(); await addNewBeat("scene"); });
+document.getElementById("btnAddSequel").addEventListener("click", async () => { await flushDirtyEdits(); await addNewBeat("sequel"); });
+document.getElementById("btnToggleBible").addEventListener("click", async () => { await flushDirtyEdits(); state.showBible = true; renderWorkspace(state.bundle); });
 document.getElementById("btnCloseBible").addEventListener("click", () => { state.showBible = false; renderWorkspace(state.bundle); });
 
 document.getElementById("secTitle").addEventListener("input", () => setProseDirty(true));
@@ -1403,7 +1412,7 @@ document.getElementById("btnSaveSec").addEventListener("click", async () => {
   if (await flushDirtyProse(true)) renderActiveView();
 });
 document.getElementById("btnBackfillSwain").addEventListener("click", async () => {
-  await flushDirtyProse();
+  await flushDirtyEdits();
   const sec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
   if (!sec) return;
   sendCoachMessage(`Read my scene '${sec.title}' (section_id: ${sec.id}) and propose a swain_backfill with Goal, Conflict, Disaster (or Sequel fields) without touching my prose. Prose:\n${(sec.prose || "").slice(0, 1500)}`, "chatFeed");
@@ -1425,12 +1434,12 @@ document.getElementById("btnFocus").addEventListener("click", () => {
 document.getElementById("btnSaveMilestone").addEventListener("click", async () => {
   const name = prompt("Name this draft milestone:", `Draft ${state.bundle.lifecycle.draft_number} Checkpoint`);
   if (!name) return;
-  await flushDirtyProse();
+  await flushDirtyEdits();
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/milestones`, { name });
   state.bundle = r.bundle; renderActiveView();
 });
 document.getElementById("btnFreezeFinal").addEventListener("click", async () => {
-  await flushDirtyProse();
+  await flushDirtyEdits();
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/milestones`, { name: "Final Manuscript for Publishing" });
   state.bundle = r.bundle; renderActiveView();
 });
@@ -1508,8 +1517,7 @@ document.getElementById("mTabRail").addEventListener("click", () => {
 });
 
 document.getElementById("btnApplyExternalRefresh").addEventListener("click", async () => {
-  if (state.proseDirty) await flushDirtyProse();
-  if (state.swainDirty) await flushDirtySwain();
+  await flushDirtyEdits();
   hideExternalBanner();
   if (state.activeWorkId) await openWork(state.activeWorkId);
 });
@@ -1623,8 +1631,9 @@ document.getElementById("btnCodexSyncModal").addEventListener("click", async () 
   });
   document.getElementById("btnExportToCodex").addEventListener("click", async () => {
     msg.textContent = "Syncing Vault work to Codex engine...";
+    state._selfExporting = true;
     try {
-      await flushDirtyProse();
+      await flushDirtyEdits();
       const res = await apiMut("POST", `/api/vault/works/${encodeURIComponent(wid)}/export-to-codex`, {});
       state.codexStoryByWork[wid] = res.story_id;
       saveCodexStoryMap();
@@ -1632,9 +1641,17 @@ document.getElementById("btnCodexSyncModal").addEventListener("click", async () 
       msg.textContent = `Synced to Codex Story #${res.story_id} (${res.imported_scenes} scenes, ${res.word_count} words).`;
       await loadStories(res.story_id);
     } catch (err) { msg.textContent = err.message; }
+    finally { setTimeout(() => { state._selfExporting = false; }, 400); }
   });
   await loadStories();
 });
+
+function isReadOnlyCommand(cmd) {
+  const name = String(cmd || "");
+  const dot = name.indexOf(".");
+  const verb = dot >= 0 ? name.slice(dot + 1) : name;
+  return /^(list_|get_|lint_|export_|read_|check_|status|search_)/.test(verb);
+}
 
 function connectShellEvents() {
   const pill = document.getElementById("liveSyncPill");
@@ -1644,11 +1661,17 @@ function connectShellEvents() {
   }
   let refreshTimer = null;
   let refreshing = false;
+  let refreshSeq = 0;
   const es = new EventSource("/api/events");
   es.onopen = () => { if (pill) { pill.textContent = "● Live Sync"; pill.className = "pill ok"; } };
   es.onerror = () => { if (pill) { pill.textContent = "○ Reconnecting"; pill.className = "pill warn"; } };
-  const onExternal = () => {
+  const onExternal = ev => {
     if (pill) { pill.textContent = "● Live Sync"; pill.className = "pill ok"; }
+    let evt = {};
+    try { evt = JSON.parse((ev && ev.data) || "{}"); } catch {}
+    if (evt.event_type === "command_executed" && isReadOnlyCommand(evt.command)) return;
+    if (evt.event_type === "vault_imported_to_codex" && state._selfExporting) return;
+    if (evt.scope && state.activeWorkId && evt.scope.startsWith("work:") && evt.scope !== `work:${state.activeWorkId}`) return;
     if (hasUnsavedEdits()) {
       const banner = document.getElementById("externalUpdateBanner");
       if (banner) banner.classList.remove("hidden");
@@ -1657,11 +1680,17 @@ function connectShellEvents() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(async () => {
       if (refreshing || hasUnsavedEdits()) return;
+      const targetWorkId = state.activeWorkId;
+      const startNavSeq = state._navSeq || 0;
+      const mySeq = ++refreshSeq;
       refreshing = true;
       try {
-        if (state.activeWorkId) {
-          const fresh = await apiGet(`/api/vault/works/${encodeURIComponent(state.activeWorkId)}`);
-          if (!hasUnsavedEdits()) { state.bundle = fresh.bundle; renderActiveView(); }
+        if (targetWorkId) {
+          const fresh = await apiGet(`/api/vault/works/${encodeURIComponent(targetWorkId)}`);
+          if (mySeq === refreshSeq && state._navSeq === startNavSeq && state.activeWorkId === targetWorkId && !hasUnsavedEdits()) {
+            state.bundle = fresh.bundle;
+            renderActiveView();
+          }
         } else {
           await loadHome();
         }
