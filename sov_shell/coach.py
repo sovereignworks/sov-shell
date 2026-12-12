@@ -303,6 +303,31 @@ def _apply_generic_command(host: Any, payload: dict[str, Any]) -> dict[str, Any]
     return res
 
 
+def _compensate_command(
+    host: Any, tool: str, args: dict[str, Any], scope: str, res: dict[str, Any]
+) -> None:
+    inner = res.get("result") if isinstance(res.get("result"), dict) else {}
+    cs_id = res.get("changeset_id") or inner.get("changeset_id")
+    if (
+        tool.startswith("codex.")
+        and (sid := args.get("story_id") or inner.get("story_id"))
+        and cs_id
+    ):
+        host.call_tool(
+            "codex.undo", {"story_id": sid, "expected_changeset_id": cs_id}, scope=f"book:{sid}"
+        )
+    elif tool.startswith("cover."):
+        pid = args.get("project_id") or (inner.get("project") or {}).get("project_id")
+        if pid:
+            host.call_tool("cover.undo", {"project_id": pid}, scope=f"cover:{pid}")
+    elif tool.startswith("publish.") and (rid := args.get("release_id") or inner.get("release_id")):
+        host.call_tool(
+            "publish.undo",
+            {"release_id": rid, **({"expected_changeset_id": cs_id} if cs_id else {})},
+            scope=f"release:{rid}",
+        )
+
+
 def _run_command_proposals(
     vault: Any, work_id: str, host: Any, cmd_items: list[dict[str, Any]], had_vault_ops: bool
 ) -> None:
@@ -313,12 +338,7 @@ def _run_command_proposals(
             applied.append((tool, args, scope, _apply_generic_command(host, prop["payload"])))
     except Exception:
         for tool, args, scope, res in reversed(applied):
-            if tool.startswith("codex.") and args.get("story_id") and res.get("changeset_id"):
-                host.call_tool(
-                    "codex.undo",
-                    {"story_id": args["story_id"], "expected_changeset_id": res["changeset_id"]},
-                    scope=scope,
-                )
+            _compensate_command(host, tool, args, scope, res)
         if had_vault_ops:
             vault.undo(scope=f"work:{work_id}")
         raise
@@ -363,7 +383,9 @@ def _validate_proposal_batch(
         if isinstance(prop, dict) and prop.get("kind") == "command":
             if not isinstance(prop.get("payload"), dict):
                 raise ValueError("invalid_proposal:command")
-            _validate_generic_command(host, prop["payload"])
+            tool, _, _ = _validate_generic_command(host, prop["payload"])
+            if len(items) > 1 and not tool.startswith(("codex.", "cover.", "publish.")):
+                raise ValueError(f"non_atomic_command_in_batch:{tool}")
             cmd_items.append(prop)
         else:
             vault_items.append(prop)

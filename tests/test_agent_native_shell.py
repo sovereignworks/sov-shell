@@ -309,6 +309,39 @@ def test_importer_acts_swain_exclusion_atomic_proposals_and_sse_coverage(tmp_pat
             == before_genre
         )  # type: ignore[attr-defined]
 
+        # 4b. Failed multi-command batch compensates non-Codex cover.create_project cleanly.
+        before_covers = len(client.app.state.host.cover_store.list_projects())  # type: ignore[attr-defined]
+        bad_multi = client.post(
+            f"/api/vault/works/{work_id}/proposals/apply",
+            headers=hdr,
+            json={
+                "proposals": [
+                    {
+                        "kind": "command",
+                        "title": "Create Cover",
+                        "payload": {
+                            "tool": "cover.create_project",
+                            "arguments": {
+                                "brief": {"title": "Saltmarsh", "author": "Ken", "genre": "Mystery"}
+                            },
+                            "scope": "cover:new",
+                        },
+                    },
+                    {
+                        "kind": "command",
+                        "title": "Invalid Codex Patch",
+                        "payload": {
+                            "tool": "codex.update_story_meta",
+                            "arguments": {"story_id": default_sid, "patch": {"invalid_field": "x"}},
+                            "scope": f"book:{default_sid}",
+                        },
+                    },
+                ]
+            },
+        )
+        assert bad_multi.status_code == 422
+        assert len(client.app.state.host.cover_store.list_projects()) == before_covers  # type: ignore[attr-defined]
+
         # 5. Live SSE captures mutations performed via /api/tool and Story Coach command proposals.
         sse0 = client.get("/api/events?since_seq=0&once=true").text
         max_id = max(
