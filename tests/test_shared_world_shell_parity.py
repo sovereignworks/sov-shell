@@ -17,12 +17,30 @@ def _boot(tmp_path: Path) -> tuple[TestClient, dict[str, str]]:
     return client, {"X-Sov-Shell-Token": app.state.csrf_token}
 
 
+_REQUIRED_WORLD_COMMANDS = frozenset(
+    {
+        "codex.list_worlds",
+        "codex.create_world",
+        "codex.create_series",
+        "codex.attach_story_to_world",
+        "codex.list_world_entries",
+        "codex.get_story_world_bible",
+        "codex.upsert_world_entry",
+        "codex.promote_world_entry",
+    }
+)
+
+
 def test_codex_command_bus_and_shell_host_full_parity(tmp_path: Path) -> None:
-    """Every Codex Command Bus command is wired into Shell handlers, pack tools, policy, and /api/commands."""
+    """Every Codex Command Bus command (35+ including Shared World) is wired into Shell host, pack, and policy."""
     client, _ = _boot(tmp_path)
     with client:
         host = client.app.state.host  # type: ignore[attr-defined]
         expected = set(CODEX_COMMANDS)
+        assert expected >= _REQUIRED_WORLD_COMMANDS, (
+            f"Stale Codex command registry missing world commands: {_REQUIRED_WORLD_COMMANDS - expected}"
+        )
+        assert len(expected) >= 35
         api_cmds = {c["name"] for c in client.get("/api/commands").json()["commands"]}
         assert expected <= set(host.handlers), f"Missing handlers: {expected - set(host.handlers)}"
         assert expected <= set(host.pack.tools), (
@@ -154,3 +172,27 @@ def test_world_scope_isolation_canon_tiers_and_bidirectional_codex_sync(tmp_path
         assert (
             "Lantern light swept the cold stone steps." in secs["External Agent Epilogue"]["prose"]
         )
+
+        # 4. Same-titled scene in a different act never overwrites the existing Act II section ID or prose.
+        act2_sec = client.post(
+            f"/api/vault/works/{work_id}/sections",
+            headers=hdr,
+            json={"title": "Same", "act_title": "Act II", "prose": "Original Act II prose."},
+        ).json()["section"]
+        exp2 = client.post(f"/api/vault/works/{work_id}/export-to-codex", headers=hdr).json()
+        sid2 = exp2["story_id"]
+        assert (
+            client.post(
+                "/api/commands/codex.add_unit",
+                headers=hdr,
+                json={"arguments": {"story_id": sid2, "title": "Same"}, "scope": f"book:{sid2}"},
+            ).status_code
+            == 200
+        )
+        pulled2 = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex", headers=hdr, json={"story_id": sid2}
+        )
+        assert pulled2.status_code == 200
+        by_id = {s["id"]: s for s in pulled2.json()["bundle"]["sections"]}
+        assert by_id[act2_sec["id"]]["act_title"] == "Act II"
+        assert by_id[act2_sec["id"]]["prose"] == "Original Act II prose."

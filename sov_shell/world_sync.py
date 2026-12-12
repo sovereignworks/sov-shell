@@ -73,9 +73,13 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
     from sqlalchemy import select
 
     bundle = host.vault.get_work_bundle(work_id)
-    by_title: dict[str, list[dict[str, Any]]] = {}
+    by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for sec in bundle.get("sections") or []:
-        by_title.setdefault(str(sec["title"]).strip().lower(), []).append(sec)
+        k = (
+            str(sec.get("act_title") or "Act I").strip().lower(),
+            str(sec["title"]).strip().lower(),
+        )
+        by_key.setdefault(k, []).append(sec)
     with host.codex_sf() as session:
         require_active_story(session, int(story_id), owner_id=host.owner_id, for_update=False)
         acts = {
@@ -104,7 +108,8 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
 
     updated, created = 0, 0
     for item in pulled:
-        matches = by_title.get(item["title"].strip().lower())
+        k = (item["act_title"].strip().lower(), item["title"].strip().lower())
+        matches = by_key.get(k)
         if matches:
             host.vault.update_section(matches.pop(0)["id"], item)
             updated += 1
