@@ -581,8 +581,27 @@ const STAGE_LABELS = {
 };
 const state = {
   home: null, status: null, bundle: null, activeWorkId: null, activeSectionId: null,
-  showBible: false, focusMode: false, chatsByWork: {}, selectedLane: "qwen-aule-local"
+  showBible: false, focusMode: false, proseDirty: false, chatsByWork: {}, selectedLane: "qwen-aule-local"
 };
+
+function setProseDirty(flag) {
+  state.proseDirty = Boolean(flag);
+  const btn = document.getElementById("btnSaveSec");
+  if (btn) btn.textContent = state.proseDirty ? "Save Prose *" : "Save Prose";
+}
+
+async function flushDirtyProse(force = false) {
+  if ((!state.proseDirty && !force) || !state.activeSectionId || !state.bundle) return false;
+  const titleEl = document.getElementById("secTitle");
+  const proseEl = document.getElementById("secProse");
+  if (!titleEl || !proseEl) return false;
+  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
+    patch: { title: titleEl.value.trim(), prose: proseEl.value }
+  });
+  state.bundle = r.bundle;
+  setProseDirty(false);
+  return true;
+}
 
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[m])); }
 async function apiGet(url) {
@@ -894,6 +913,7 @@ function renderWorkspace(b) {
       return;
     }
     document.getElementById("lockToast").classList.add("hidden");
+    await flushDirtyProse();
     const r = await apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { phase: btn.dataset.step } });
     state.bundle = r.bundle; state.showBible = false;
     renderActiveView();
@@ -912,6 +932,7 @@ function renderWorkspace(b) {
   const adv = document.getElementById("btnAdvanceStage");
   if (adv) adv.addEventListener("click", async () => {
     try {
+      await flushDirtyProse();
       const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/stage/advance`, {});
       state.bundle = r.bundle;
       renderActiveView();
@@ -926,7 +947,7 @@ function renderWorkspace(b) {
       <button type="button" id="ndDraft">Return to Stage 3: Drafting</button>
       <button type="button" id="ndPre">Return to Stage 1: Vision &amp; Basics</button>
     </div>`));
-  const bindNd = (id, ret) => { const el = document.getElementById(id); if (el) el.addEventListener("click", async () => { const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/drafts/next`, { return_to: ret }); state.bundle = r.bundle; closeModal(); renderActiveView(); }); };
+  const bindNd = (id, ret) => { const el = document.getElementById(id); if (el) el.addEventListener("click", async () => { await flushDirtyProse(); const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(w.id)}/drafts/next`, { return_to: ret }); state.bundle = r.bundle; closeModal(); renderActiveView(); }); };
   bindNd("ndPlan", "planning"); bindNd("ndDraft", "drafting"); bindNd("ndPre", "prewriting");
 
   // Show active stage app container
@@ -952,7 +973,10 @@ function renderWorkspace(b) {
       }).join("")
     ).join("");
   }).join("") || `<div class="small muted">No scenes yet.</div>`;
-  sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", () => { state.activeSectionId = el.dataset.sid; state.showBible = false; renderWorkspace(state.bundle); }));
+  sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", async () => {
+    await flushDirtyProse();
+    state.activeSectionId = el.dataset.sid; state.showBible = false; renderWorkspace(state.bundle);
+  }));
 
   // Bible mini & full
   document.getElementById("bibleMini").textContent = `${(b.entries || []).length} entries (${(b.entries || []).filter(e => e.entry_type === "character").length} chars, ${(b.entries || []).filter(e => e.entry_type === "location").length} locales)`;
@@ -1020,6 +1044,7 @@ function renderWorkspace(b) {
     // Drafting pane
     document.getElementById("secTitle").value = activeSec.title || "";
     document.getElementById("secProse").value = activeSec.prose || "";
+    setProseDirty(false);
     document.getElementById("secWords").textContent = `${activeSec.word_count} words`;
     const pin = document.getElementById("pinnedSwainSummary");
     pin.className = "swain-box" + (isSeq ? " sequel-box" : "");
@@ -1056,6 +1081,7 @@ function renderWorkspace(b) {
 async function sendCoachMessage(rawText, feedId) {
   const txt = (rawText || "").trim();
   if (!txt) return;
+  await flushDirtyProse();
   const chat = workChat(state.activeWorkId);
   const history = chat.slice(-6).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.text }));
   chat.push({ role: "user", text: txt });
@@ -1081,9 +1107,9 @@ async function sendCoachMessage(rawText, feedId) {
 }
 
 /* Wire Events */
-document.getElementById("btnHome").addEventListener("click", showHome);
+document.getElementById("btnHome").addEventListener("click", async () => { await flushDirtyProse(); showHome(); });
 document.getElementById("btnObBackHome").addEventListener("click", showHome);
-document.getElementById("workSelect").addEventListener("change", e => { if (e.target.value) openWork(e.target.value); else showHome(); });
+document.getElementById("workSelect").addEventListener("change", async e => { await flushDirtyProse(); if (e.target.value) openWork(e.target.value); else showHome(); });
 document.getElementById("btnToggleRail").addEventListener("click", () => document.getElementById("viewStudio").classList.toggle("rail-closed"));
 for (const id of ["obLaneSelect", "laneSelect"]) {
   document.getElementById(id).addEventListener("change", e => {
@@ -1280,19 +1306,18 @@ async function addNewBeat(btype) {
   });
   state.bundle = r.bundle; state.activeSectionId = r.section.id; state.showBible = false; renderActiveView();
 }
-document.getElementById("btnAddScene").addEventListener("click", () => addNewBeat("scene"));
-document.getElementById("btnAddSequel").addEventListener("click", () => addNewBeat("sequel"));
-document.getElementById("btnToggleBible").addEventListener("click", () => { state.showBible = true; renderWorkspace(state.bundle); });
+document.getElementById("btnAddScene").addEventListener("click", async () => { await flushDirtyProse(); await addNewBeat("scene"); });
+document.getElementById("btnAddSequel").addEventListener("click", async () => { await flushDirtyProse(); await addNewBeat("sequel"); });
+document.getElementById("btnToggleBible").addEventListener("click", async () => { await flushDirtyProse(); state.showBible = true; renderWorkspace(state.bundle); });
 document.getElementById("btnCloseBible").addEventListener("click", () => { state.showBible = false; renderWorkspace(state.bundle); });
 
+document.getElementById("secTitle").addEventListener("input", () => setProseDirty(true));
+document.getElementById("secProse").addEventListener("input", () => setProseDirty(true));
 document.getElementById("btnSaveSec").addEventListener("click", async () => {
-  if (!state.activeSectionId) return;
-  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
-    patch: { title: document.getElementById("secTitle").value.trim(), prose: document.getElementById("secProse").value }
-  });
-  state.bundle = r.bundle; renderActiveView();
+  if (await flushDirtyProse(true)) renderActiveView();
 });
-document.getElementById("btnBackfillSwain").addEventListener("click", () => {
+document.getElementById("btnBackfillSwain").addEventListener("click", async () => {
+  await flushDirtyProse();
   const sec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
   if (!sec) return;
   sendCoachMessage(`Read my scene '${sec.title}' (section_id: ${sec.id}) and propose a swain_backfill with Goal, Conflict, Disaster (or Sequel fields) without touching my prose. Prose:\n${(sec.prose || "").slice(0, 1500)}`, "chatFeed");
@@ -1314,10 +1339,12 @@ document.getElementById("btnFocus").addEventListener("click", () => {
 document.getElementById("btnSaveMilestone").addEventListener("click", async () => {
   const name = prompt("Name this draft milestone:", `Draft ${state.bundle.lifecycle.draft_number} Checkpoint`);
   if (!name) return;
+  await flushDirtyProse();
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/milestones`, { name });
   state.bundle = r.bundle; renderActiveView();
 });
 document.getElementById("btnFreezeFinal").addEventListener("click", async () => {
+  await flushDirtyProse();
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/milestones`, { name: "Final Manuscript for Publishing" });
   state.bundle = r.bundle; renderActiveView();
 });
