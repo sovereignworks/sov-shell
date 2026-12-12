@@ -239,7 +239,21 @@ def _build_coach_prompt_safe(
     if not work_id:
         return raw
     try:
-        return build_story_coach_prompt(host.vault.get_work_bundle(work_id), raw, history=history)
+        bundle = host.vault.get_work_bundle(work_id)
+        wid = str(bundle["work"].get("world_id") or "")
+        return build_story_coach_prompt(
+            bundle,
+            raw,
+            history=history,
+            state=host.state,
+            expert_id=host.pack.expert_id,
+            memory_scopes=(f"work:{work_id}", f"world:{wid}") if wid else (f"work:{work_id}",),
+            active_section_id=(
+                bus.get_ui_state().get("selected_section_id")
+                if (bus := getattr(host, "event_bus", None))
+                else None
+            ),
+        )
     except KeyError:
         return raw
 
@@ -480,6 +494,9 @@ def _register_vault_world_and_history_routes(
                     summary=str(body.get("summary") or ""),
                     timeline_date=str(body.get("timeline_date") or ""),
                     sources=list(body.get("sources") or []),
+                    status=str(body.get("status") or "active"),
+                    valid_from=str(body.get("valid_from") or ""),
+                    valid_until=str(body.get("valid_until") or ""),
                 )
             ),
         }

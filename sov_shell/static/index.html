@@ -962,7 +962,7 @@ function renderOnboarding(b) {
   stSel.innerHTML = `<option value="">-- Choose Outline Style --</option>` + Object.entries(lc.outline_styles || {}).map(([k, v]) =>
     `<option value="${esc(k)}" ${w.outline_style === k ? "selected" : ""}>${esc(v.name)}${k === lc.recommended_style ? " (Recommended)" : ""}</option>`
   ).join("");
-  const entries = b.entries || [];
+  const entries = (b.entries || []).filter(e => (e.status || "active") === "active");
   document.getElementById("obSeedsList").innerHTML = entries.length
     ? `<strong>Story Bible Seeds (${entries.length}):</strong> ` + entries.map(e => `<span class="pill" style="margin:2px;">${esc(e.name)} (${esc(e.entry_type)})</span>`).join("")
     : "No Story Bible seeds yet—talk with your Story Coach or click '+ Add Character / Locale Seed'.";
@@ -1072,8 +1072,9 @@ function renderWorkspace(b) {
     state.activeSectionId = el.dataset.sid; state.showBible = false; renderWorkspace(state.bundle);
   }));
 
-  // Bible mini & full
-  document.getElementById("bibleMini").textContent = `${(b.entries || []).length} entries (${(b.entries || []).filter(e => e.entry_type === "character").length} chars, ${(b.entries || []).filter(e => e.entry_type === "location").length} locales)`;
+  // Bible mini & full (active entries only; superseded facts remain in Vault history)
+  const activeBible = (b.entries || []).filter(e => (e.status || "active") === "active");
+  document.getElementById("bibleMini").textContent = `${activeBible.length} entries (${activeBible.filter(e => e.entry_type === "character").length} chars, ${activeBible.filter(e => e.entry_type === "location").length} locales)`;
   document.getElementById("worldName").textContent = (b.world && b.world.name) || "Story Bible";
   const renderEntry = e => {
     const tier = e.canon_tier || "primary";
@@ -1081,8 +1082,8 @@ function renderWorkspace(b) {
     const promoteBtn = tier !== "primary" ? `<button type="button" class="soft" data-promote-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;">Promote</button>` : "";
     return `<div style="padding:8px 0;border-bottom:1px solid var(--surface-2);display:flex;justify-content:space-between;gap:8px;"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.entry_type)}</span> ${tierPill} ${e.timeline_date ? `<span class="small muted">${esc(e.timeline_date)}</span>` : ""}<div class="small muted" style="margin-top:3px;">${esc(e.summary)}</div>${e.contributed_by ? `<div class="small muted" style="font-size:11px;">Contributed by ${esc(e.contributed_by)}</div>` : ""}</div><div style="display:flex;gap:4px;align-self:start;">${promoteBtn}<button type="button" data-cut-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;">Archive</button></div></div>`;
   };
-  document.getElementById("factsList").innerHTML = (b.entries || []).filter(e => e.truth_mode === "real_fact").map(renderEntry).join("") || `<div class="small muted">No real facts or sources yet.</div>`;
-  document.getElementById("canonList").innerHTML = (b.entries || []).filter(e => e.truth_mode !== "real_fact").map(renderEntry).join("") || `<div class="small muted">No fictional canon yet.</div>`;
+  document.getElementById("factsList").innerHTML = activeBible.filter(e => e.truth_mode === "real_fact").map(renderEntry).join("") || `<div class="small muted">No real facts or sources yet.</div>`;
+  document.getElementById("canonList").innerHTML = activeBible.filter(e => e.truth_mode !== "real_fact").map(renderEntry).join("") || `<div class="small muted">No fictional canon yet.</div>`;
   document.querySelectorAll("[data-cut-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("DELETE", `/api/vault/entries/${encodeURIComponent(btn.dataset.cutEntry)}`); await openWork(w.id); }));
   document.querySelectorAll("[data-promote-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("POST", `/api/vault/entries/${encodeURIComponent(btn.dataset.promoteEntry)}/canon-tier`, { canon_tier: "primary" }); await openWork(w.id); }));
 

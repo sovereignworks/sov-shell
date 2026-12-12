@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import uuid
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import Cookie, FastAPI, Header
 from pydantic import BaseModel, ConfigDict, Field
 
-from sov_shell.vault_schema import decode_row, now_iso
+from sov_shell.vault_schema import TRUTH_MODES, decode_row, now_iso
 
 if TYPE_CHECKING:
     from sov_shell.agent_native import ShellEventBus
@@ -27,6 +29,98 @@ class CanonTierBody(BaseModel):
 class SyncFromCodexBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     story_id: int = Field(ge=1)
+
+
+def insert_world_entry(
+    vault: UnifiedVault,
+    world_id: str,
+    *,
+    truth_mode: str,
+    entry_type: str,
+    name: str,
+    summary: str = "",
+    timeline_date: str = "",
+    sources: list[str] | None = None,
+    status: str = "active",
+    valid_from: str = "",
+    valid_until: str = "",
+) -> dict[str, Any]:
+    """Insert a world_entry, atomically superseding prior active entries with matching (type, name, valid_from)."""
+    mode, st = (
+        truth_mode if truth_mode in TRUTH_MODES else "fictional_canon",
+        status if status in ("active", "superseded", "rejected") else "active",
+    )
+    et, nm, vf, vu, eid, ts = (
+        entry_type.strip() or "fact",
+        name.strip(),
+        valid_from.strip(),
+        valid_until.strip(),
+        f"ent_{uuid.uuid4().hex[:8]}",
+        now_iso(),
+    )
+    with vault._lock:
+        if not vault._raw_row("worlds", world_id):
+            raise KeyError(f"world_not_found:{world_id}")
+        ops: list[dict[str, Any]] = []
+        if st == "active":
+            for row in vault._conn.execute(
+                "SELECT * FROM world_entries WHERE world_id=? AND archived=0 AND status='active' "
+                "AND lower(entry_type)=lower(?) AND lower(name)=lower(?) AND valid_from=? ORDER BY updated_at DESC",
+                (world_id, et, nm, vf),
+            ).fetchall():
+                before = dict(row)
+                vault._conn.execute(
+                    "UPDATE world_entries SET status='superseded', updated_at=? WHERE id=?",
+                    (ts, before["id"]),
+                )
+                ops.append(
+                    {
+                        "table": "world_entries",
+                        "row_id": before["id"],
+                        "before": before,
+                        "after": vault._raw_row("world_entries", before["id"]),
+                    }
+                )
+        supersedes_id = str(ops[0]["row_id"]) if ops else ""
+        vault._conn.execute(
+            "INSERT INTO world_entries (id, world_id, truth_mode, entry_type, name, summary, timeline_date, sources_json, status, supersedes_id, valid_from, valid_until, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                eid,
+                world_id,
+                mode,
+                et,
+                nm,
+                summary.strip(),
+                timeline_date.strip(),
+                json.dumps([str(s).strip() for s in (sources or []) if str(s).strip()]),
+                st,
+                supersedes_id,
+                vf,
+                vu,
+                ts,
+                ts,
+            ),
+        )
+        ops.append(
+            {
+                "table": "world_entries",
+                "row_id": eid,
+                "before": None,
+                "after": vault._raw_row("world_entries", eid),
+            }
+        )
+        vault._record_undo_ops(
+            f"world:{world_id}",
+            f"{'Superseded' if supersedes_id else 'Added'} {mode} '{nm}'",
+            ops,
+        )
+        vault._commit()
+        return (
+            decode_row(
+                vault._conn.execute("SELECT * FROM world_entries WHERE id=?", (eid,)).fetchone()
+            )
+            or {}
+        )
 
 
 def set_vault_entry_canon_tier(

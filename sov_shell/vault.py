@@ -18,7 +18,6 @@ from sov_shell.lifecycle import (
 from sov_shell.vault_schema import (
     DOC_TYPES,
     SCHEMA_SQL,
-    TRUTH_MODES,
     compute_diagnostics,
     count_words,
     decode_row,
@@ -26,6 +25,7 @@ from sov_shell.vault_schema import (
     now_iso,
     seed_vault_if_empty,
 )
+from sov_shell.world_sync import insert_world_entry
 
 
 class UnifiedVault:
@@ -462,43 +462,23 @@ class UnifiedVault:
         summary: str = "",
         timeline_date: str = "",
         sources: list[str] | None = None,
+        status: str = "active",
+        valid_from: str = "",
+        valid_until: str = "",
     ) -> dict[str, Any]:
-        mode = truth_mode if truth_mode in TRUTH_MODES else "fictional_canon"
-        eid, ts = f"ent_{uuid.uuid4().hex[:8]}", now_iso()
-        srcs = [str(s).strip() for s in (sources or []) if str(s).strip()]
-        with self._lock:
-            if not self._raw_row("worlds", world_id):
-                raise KeyError(f"world_not_found:{world_id}")
-            self._conn.execute(
-                "INSERT INTO world_entries (id, world_id, truth_mode, entry_type, name, summary, timeline_date, sources_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    eid,
-                    world_id,
-                    mode,
-                    entry_type.strip() or "fact",
-                    name.strip(),
-                    summary.strip(),
-                    timeline_date.strip(),
-                    json.dumps(srcs),
-                    ts,
-                    ts,
-                ),
-            )
-            self._record_undo(
-                f"world:{world_id}",
-                f"Added {mode} '{name.strip()}'",
-                "world_entries",
-                eid,
-                None,
-                self._raw_row("world_entries", eid),
-            )
-            self._commit()
-            return (
-                decode_row(
-                    self._conn.execute("SELECT * FROM world_entries WHERE id=?", (eid,)).fetchone()
-                )
-                or {}
-            )
+        return insert_world_entry(
+            self,
+            world_id,
+            truth_mode=truth_mode,
+            entry_type=entry_type,
+            name=name,
+            summary=summary,
+            timeline_date=timeline_date,
+            sources=sources,
+            status=status,
+            valid_from=valid_from,
+            valid_until=valid_until,
+        )
 
     def archive_entry_to_scrapbook(self, entry_id: str) -> dict[str, Any]:
         with self._lock:

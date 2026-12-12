@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from sov_expert.context import assemble_work_context
 from sov_expert.state import StateStore
 
 from sov_shell.lifecycle import apply_outline_style_op, atomic_batch
@@ -148,33 +149,17 @@ def run_coach_pro_turn(
     return result
 
 
-def _summarize_work_state(bundle: dict[str, Any]) -> list[str]:
-    w, lc = bundle["work"], bundle["lifecycle"]
-    entries = bundle.get("entries") or []
-    chars = [e["name"] for e in entries if e.get("entry_type") == "character"][:12]
-    locs = [e["name"] for e in entries if e.get("entry_type") == "location"][:12]
-    checks = [
-        f"{'DONE' if c['ok'] else 'MISSING'}: {c['label']}" for c in lc.get("active_checks", [])
-    ]
-    beats = [
-        f"- [{s.get('act_title')}/{s.get('chapter_title')}·{s.get('beat_type', 'scene')}] "
-        f"{s.get('title')}: {s.get('beat_goal') or '(unset)'}"
-        for s in (bundle.get("sections") or [])[:12]
-    ]
-    return [
-        f"WORK: {w.get('title')} | Format: {w.get('doc_type')} ({w.get('target_words')}w) | Genre: {w.get('genre') or '(unset)'} | Stage: {lc.get('current_stage')} (Draft {lc.get('draft_number')}) | Outline: {lc.get('outline_style') or '(unset)'}",
-        f"PREMISE: {w.get('premise') or '(missing)'} | LOGLINE: {w.get('logline') or '(missing)'}",
-        f"UNIVERSAL TRUTH: {w.get('universal_truth') or '(missing)'} | PINNED ENDING: {w.get('pinned_ending') or '(unset)'}",
-        f"CHECKLIST: {' | '.join(checks)}",
-        f"CHARACTERS ({len(chars)}): {', '.join(chars) or '(none)'} | LOCALES ({len(locs)}): {', '.join(locs) or '(none)'}",
-        "OUTLINE BEATS:\n" + ("\n".join(beats) if beats else "(none yet)"),
-    ]
-
-
 def build_story_coach_prompt(
-    bundle: dict[str, Any], user_prompt: str, history: list[dict[str, Any]] | None = None
+    bundle: dict[str, Any],
+    user_prompt: str,
+    history: list[dict[str, Any]] | None = None,
+    *,
+    state: StateStore | None = None,
+    expert_id: str = "",
+    memory_scopes: tuple[str, ...] = (),
+    active_section_id: str | None = None,
 ) -> str:
-    """Build a conversational Pantser-to-Plotter Fiction Story Coach prompt with live gaps & proposal schema."""
+    """Build a conversational Pantser-to-Plotter Fiction Story Coach prompt via shared sov_expert context."""
     lines = [
         "ROLE: SovereignWorks Pantser-to-Plotter Fiction Story Coach.",
         "STYLE: Warm, incisive, conversational editor. Reply in clean, scannable Markdown (headings, bold, bullets).",
@@ -186,7 +171,14 @@ def build_story_coach_prompt(
         "```",
         "Only emit grounded proposals; omit the block if purely asking questions.",
         "",
-        *_summarize_work_state(bundle),
+        *assemble_work_context(
+            bundle,
+            user_prompt,
+            state=state,
+            expert_id=expert_id,
+            memory_scopes=memory_scopes,
+            active_section_id=active_section_id,
+        ),
     ]
     if history:
         turns = [
@@ -244,6 +236,9 @@ def _apply_bible_entry(vault: Any, world_id: str, kind: str, payload: dict[str, 
         summary=str(payload.get("summary") or ""),
         timeline_date=str(payload.get("timeline_date") or ""),
         sources=list(payload.get("sources") or []),
+        status=str(payload.get("status") or "active"),
+        valid_from=str(payload.get("valid_from") or ""),
+        valid_until=str(payload.get("valid_until") or ""),
     )
 
 
@@ -267,7 +262,11 @@ def work_revision(bundle: dict[str, Any]) -> str:
     sec_sig = ",".join(
         f"{s.get('id')}:{s.get('updated_at') or ''}" for s in (bundle.get("sections") or [])
     )
-    return f"{bundle['work'].get('updated_at') or ''}|{sec_sig}"
+    ent_sig = ",".join(
+        f"{e.get('id')}:{e.get('status') or 'active'}:{e.get('updated_at') or ''}"
+        for e in (bundle.get("entries") or [])
+    )
+    return f"{bundle['work'].get('updated_at') or ''}|{sec_sig}|{ent_sig}"
 
 
 def _apply_swain_backfill(vault: Any, work_id: str, payload: dict[str, Any]) -> None:
