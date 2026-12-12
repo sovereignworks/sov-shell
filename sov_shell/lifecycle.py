@@ -323,9 +323,18 @@ def ensure_lifecycle_columns(conn: sqlite3.Connection) -> None:
         ("mice_json", "TEXT NOT NULL DEFAULT '[]'"),
         ("pinned_ending", "TEXT NOT NULL DEFAULT ''"),
         ("prose_mode", "TEXT NOT NULL DEFAULT 'human_only'"),
+        ("canon_tier", "TEXT NOT NULL DEFAULT 'primary'"),
     ):
         if col not in w_cols:
             conn.execute(f"ALTER TABLE works ADD COLUMN {col} {ddl}")
+    e_cols = {r[1] for r in conn.execute("PRAGMA table_info(world_entries)").fetchall()}
+    for col, ddl in (
+        ("canon_tier", "TEXT NOT NULL DEFAULT 'primary'"),
+        ("contributed_by", "TEXT NOT NULL DEFAULT ''"),
+        ("overrides_entry_id", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if col not in e_cols:
+            conn.execute(f"ALTER TABLE world_entries ADD COLUMN {col} {ddl}")
     s_cols = {r[1] for r in conn.execute("PRAGMA table_info(sections)").fetchall()}
     for col, ddl in (
         ("act_title", "TEXT NOT NULL DEFAULT 'Act I'"),

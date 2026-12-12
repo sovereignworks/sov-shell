@@ -1075,10 +1075,16 @@ function renderWorkspace(b) {
   // Bible mini & full
   document.getElementById("bibleMini").textContent = `${(b.entries || []).length} entries (${(b.entries || []).filter(e => e.entry_type === "character").length} chars, ${(b.entries || []).filter(e => e.entry_type === "location").length} locales)`;
   document.getElementById("worldName").textContent = (b.world && b.world.name) || "Story Bible";
-  const renderEntry = e => `<div style="padding:8px 0;border-bottom:1px solid var(--surface-2);display:flex;justify-content:space-between;gap:8px;"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.entry_type)}</span> ${e.timeline_date ? `<span class="small muted">${esc(e.timeline_date)}</span>` : ""}<div class="small muted" style="margin-top:3px;">${esc(e.summary)}</div></div><button type="button" data-cut-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;align-self:start;">Archive</button></div>`;
+  const renderEntry = e => {
+    const tier = e.canon_tier || "primary";
+    const tierPill = tier === "secondary" ? `<span class="pill accent">Secondary (Guest)</span>` : tier === "apocrypha" ? `<span class="pill warn">Apocrypha</span>` : `<span class="pill ok">Primary Canon</span>`;
+    const promoteBtn = tier !== "primary" ? `<button type="button" class="soft" data-promote-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;">Promote</button>` : "";
+    return `<div style="padding:8px 0;border-bottom:1px solid var(--surface-2);display:flex;justify-content:space-between;gap:8px;"><div><strong>${esc(e.name)}</strong> <span class="pill">${esc(e.entry_type)}</span> ${tierPill} ${e.timeline_date ? `<span class="small muted">${esc(e.timeline_date)}</span>` : ""}<div class="small muted" style="margin-top:3px;">${esc(e.summary)}</div>${e.contributed_by ? `<div class="small muted" style="font-size:11px;">Contributed by ${esc(e.contributed_by)}</div>` : ""}</div><div style="display:flex;gap:4px;align-self:start;">${promoteBtn}<button type="button" data-cut-entry="${esc(e.id)}" style="padding:2px 7px;font-size:11px;">Archive</button></div></div>`;
+  };
   document.getElementById("factsList").innerHTML = (b.entries || []).filter(e => e.truth_mode === "real_fact").map(renderEntry).join("") || `<div class="small muted">No real facts or sources yet.</div>`;
   document.getElementById("canonList").innerHTML = (b.entries || []).filter(e => e.truth_mode !== "real_fact").map(renderEntry).join("") || `<div class="small muted">No fictional canon yet.</div>`;
   document.querySelectorAll("[data-cut-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("DELETE", `/api/vault/entries/${encodeURIComponent(btn.dataset.cutEntry)}`); await openWork(w.id); }));
+  document.querySelectorAll("[data-promote-entry]").forEach(btn => btn.addEventListener("click", async () => { await apiMut("POST", `/api/vault/entries/${encodeURIComponent(btn.dataset.promoteEntry)}/canon-tier`, { canon_tier: "primary" }); await openWork(w.id); }));
 
   // Milestones & Cutting Room
   const ml = document.getElementById("milestonesList");
@@ -1297,6 +1303,8 @@ function openAddBibleModal() {
     <div class="field-grid">
       <div class="field"><label>Truth Mode</label><select id="eMode"><option value="fictional_canon">Fictional Canon</option><option value="real_fact">Real Fact / Historical</option></select></div>
       <div class="field"><label>Type</label><select id="eType"><option value="character">Character</option><option value="location">Locale / Setting</option><option value="event">Historical Event</option><option value="world_rule">World / Magic Rule</option></select></div>
+      <div class="field"><label>Canon Tier</label><select id="eCanonTier"><option value="primary">Primary Canon</option><option value="secondary">Secondary (Guest / Mythos)</option><option value="apocrypha">Apocrypha (Non-Canon)</option></select></div>
+      <div class="field"><label>Contributor (optional)</label><input id="eContrib" placeholder="e.g. Mark Cromwell" /></div>
     </div>
     <div class="field" style="margin-bottom:8px;"><label>Name</label><input id="eName" placeholder="e.g. Mira Thorne or Buffalo Grain Elevators" /></div>
     <div class="field" style="margin-bottom:8px;"><label>Era / Date (optional)</label><input id="eDate" placeholder="e.g. 1923" /></div>
@@ -1305,10 +1313,15 @@ function openAddBibleModal() {
   document.getElementById("eSave").addEventListener("click", async () => {
     const name = document.getElementById("eName").value.trim();
     if (!name) return;
-    await apiMut("POST", `/api/vault/worlds/${encodeURIComponent(wid)}/entries`, {
+    const created = await apiMut("POST", `/api/vault/worlds/${encodeURIComponent(wid)}/entries`, {
       truth_mode: document.getElementById("eMode").value, entry_type: document.getElementById("eType").value,
       name, timeline_date: document.getElementById("eDate").value.trim(), summary: document.getElementById("eSum").value.trim()
     });
+    const tier = document.getElementById("eCanonTier").value;
+    const contrib = document.getElementById("eContrib").value.trim();
+    if (created.entry && (tier !== "primary" || contrib)) {
+      await apiMut("POST", `/api/vault/entries/${encodeURIComponent(created.entry.id)}/canon-tier`, { canon_tier: tier, contributed_by: contrib });
+    }
     closeModal();
     await openWork(state.activeWorkId);
   });
@@ -1610,6 +1623,7 @@ document.getElementById("btnCodexSyncModal").addEventListener("click", async () 
     <p class="small muted" style="margin-top:0;">Sync your Vault work into The Infinite Codex command engine for external MCP/CLI agents, inspect Pre-AI safety snapshots, or selectively undo AI transactions while preserving your human edits.</p>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
       <button id="btnExportToCodex" class="primary" type="button">Sync Current Work to Codex</button>
+      <button id="btnPullFromCodex" class="soft" type="button">Pull Updates from Codex</button>
       <select id="codexStorySelect" style="width:auto;min-width:190px;flex:1;" aria-label="Codex Story"></select>
     </div>
     <div id="codexSyncMsg" class="small muted" style="margin-bottom:10px;"></div>
@@ -1642,6 +1656,18 @@ document.getElementById("btnCodexSyncModal").addEventListener("click", async () 
       await loadStories(res.story_id);
     } catch (err) { msg.textContent = err.message; }
     finally { setTimeout(() => { state._selfExporting = false; }, 400); }
+  });
+  document.getElementById("btnPullFromCodex").addEventListener("click", async () => {
+    const sid = Number(sel.value || state.codexStoryByWork[wid] || 0);
+    if (!sid) { msg.textContent = "Select or sync a Codex story first."; return; }
+    msg.textContent = `Pulling latest scenes & prose from Codex Story #${sid}...`;
+    try {
+      await flushDirtyEdits();
+      const res = await apiMut("POST", `/api/vault/works/${encodeURIComponent(wid)}/sync-from-codex`, { story_id: sid });
+      state.bundle = res.bundle;
+      renderActiveView();
+      msg.textContent = `Pulled from Codex Story #${sid}: updated ${res.updated_scenes}, added ${res.created_scenes} scenes.`;
+    } catch (err) { msg.textContent = err.message; }
   });
   await loadStories();
 });

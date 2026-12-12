@@ -72,8 +72,24 @@ class ScopeRule:
     scopeless_tools: frozenset[str] = frozenset()
 
 
+_CODEX_WORLD_TOOLS = frozenset(
+    {
+        "codex.create_series",
+        "codex.list_world_entries",
+        "codex.upsert_world_entry",
+        "codex.promote_world_entry",
+    }
+)
+_CODEX_WORLD_RULE = ScopeRule("codex.", "world:", "world_id", "int_id")
+
 _BUILTIN_RULES: tuple[ScopeRule, ...] = (
-    ScopeRule("codex.", "book:", "story_id", "int_id", frozenset({"codex.list_stories"})),
+    ScopeRule(
+        "codex.",
+        "book:",
+        "story_id",
+        "int_id",
+        frozenset({"codex.list_stories", "codex.list_worlds", "codex.create_world"}),
+    ),
     ScopeRule("vault.", "work:", "work_id", "slug"),
     ScopeRule(
         "cover.",
@@ -113,7 +129,7 @@ class ScopeRegistry:
         if scope in ("", "cover:new"):
             return
         matched_prefix = False
-        for rule in self._rules:
+        for rule in (*self._rules, _CODEX_WORLD_RULE):
             for pref in _rule_prefixes(rule):
                 if scope.startswith(pref):
                     matched_prefix = True
@@ -124,27 +140,34 @@ class ScopeRegistry:
             raise ValueError(f"Invalid scope value: {scope!r}")
         raise ValueError(f"Invalid work-product scope: {scope!r}")
 
-    def _validate_rule_match(self, tool_name: str, args: dict[str, Any], scope: str) -> None:
-        for rule in self._rules:
-            if not tool_name.startswith(rule.tool_prefix):
-                continue
-            if rule.arg_key not in args:
-                raise ValueError(f"{tool_name} missing required scope arg {rule.arg_key!r}")
-            val = args[rule.arg_key]
-            ok_type = (type(val) is int) if rule.value_format == "int_id" else isinstance(val, str)
-            if not ok_type or not _VALUE_FORMATS[rule.value_format].fullmatch(str(val)):
-                raise ValueError(f"{tool_name} invalid {rule.arg_key!r} for {rule.value_format!r}")
-            candidates = tuple(f"{p}{val}" for p in _rule_prefixes(rule))
-            matched = (
-                any(scope.lower() == c.lower() for c in candidates)
-                if rule.value_format == "program_code"
-                else scope in candidates
+    def _validate_single_rule(
+        self, rule: ScopeRule, tool_name: str, args: dict[str, Any], scope: str
+    ) -> None:
+        if rule.arg_key not in args:
+            raise ValueError(f"{tool_name} missing required scope arg {rule.arg_key!r}")
+        val = args[rule.arg_key]
+        ok_type = (type(val) is int) if rule.value_format == "int_id" else isinstance(val, str)
+        if not ok_type or not _VALUE_FORMATS[rule.value_format].fullmatch(str(val)):
+            raise ValueError(f"{tool_name} invalid {rule.arg_key!r} for {rule.value_format!r}")
+        candidates = tuple(f"{p}{val}" for p in _rule_prefixes(rule))
+        matched = (
+            any(scope.lower() == c.lower() for c in candidates)
+            if rule.value_format == "program_code"
+            else scope in candidates
+        )
+        if not matched:
+            raise ValueError(
+                f"{tool_name} requires matching {rule.prefix}<{rule.arg_key}> (or {rule.tool_prefix[:-1]}:{rule.prefix}<{rule.arg_key}>) scope"
             )
-            if not matched:
-                raise ValueError(
-                    f"{tool_name} requires matching {rule.prefix}<{rule.arg_key}> (or {rule.tool_prefix[:-1]}:{rule.prefix}<{rule.arg_key}>) scope"
-                )
+
+    def _validate_rule_match(self, tool_name: str, args: dict[str, Any], scope: str) -> None:
+        if tool_name in _CODEX_WORLD_TOOLS:
+            self._validate_single_rule(_CODEX_WORLD_RULE, tool_name, args, scope)
             return
+        for rule in self._rules:
+            if tool_name.startswith(rule.tool_prefix):
+                self._validate_single_rule(rule, tool_name, args, scope)
+                return
         raise ValueError(f"Tool {tool_name!r} has no scope binding")
 
     def validate_call(self, tool_name: str, args: dict[str, Any], scope: str) -> None:

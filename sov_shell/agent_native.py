@@ -36,6 +36,10 @@ _VALID_ENTRY_TYPES = frozenset(
 
 
 _CODEX_V1_1_COLS: tuple[tuple[str, str, str], ...] = (
+    ("stories", "world_id", "INTEGER"),
+    ("stories", "series_id", "INTEGER"),
+    ("stories", "canon_tier", "VARCHAR(16) NOT NULL DEFAULT 'primary'"),
+    ("stories", "series_order", "INTEGER"),
     ("scenes", "provenance", "VARCHAR(32) NOT NULL DEFAULT 'author_stated'"),
     ("scenes", "provenance_reason", "VARCHAR(400)"),
     ("scenes", "include_in_edition", "BOOLEAN NOT NULL DEFAULT 1"),
@@ -407,3 +411,9 @@ def register_agent_native_routes(
             detail={"story_id": res["story_id"]},
         )
         return res
+
+    from sov_shell.world_sync import register_world_sync_routes
+
+    register_world_sync_routes(
+        app, host, bus, check_mutation=check_mutation, run_or_http=run_or_http
+    )
