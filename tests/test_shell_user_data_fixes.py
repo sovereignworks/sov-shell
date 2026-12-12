@@ -1,4 +1,5 @@
 """Regression tests for Shell unsaved-prose auto-flush and Vault->Publishing export handoff."""
+
 from __future__ import annotations
 
 import json
@@ -62,8 +63,7 @@ def test_publish_stage_exports_saved_vault_chapter_prose_verbatim(tmp_path: Path
             with zipfile.ZipFile(ep) as zf:
                 for name in zf.namelist():
                     if name.endswith((".xhtml", ".html")) and (
-                        "across the black harbor"
-                        in zf.read(name).decode("utf-8", "ignore")
+                        "across the black harbor" in zf.read(name).decode("utf-8", "ignore")
                     ):
                         found_in_epub = True
         assert found_in_epub, "saved Vault prose missing from staged EPUB3 chapters"
@@ -178,7 +178,9 @@ vm.runInContext(m[1], ctx);
   console.log(JSON.stringify({ ok: true, savedProse, milestoneWords, patchCount: calls.filter(c => c.method === "PATCH").length }));
 })().catch(e => { console.error(e.stack || e.message); process.exit(1); });
 """
-    proc = subprocess.run([node, "-e", js_driver, str(html_path)], capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        [node, "-e", js_driver, str(html_path)], capture_output=True, text=True, check=False
+    )
     assert proc.returncode == 0, f"Shell JS regression failed:\n{proc.stdout}\n{proc.stderr}"
     data = json.loads(proc.stdout.strip().splitlines()[-1])
     assert data["ok"] is True
