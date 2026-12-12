@@ -1605,7 +1605,7 @@ document.getElementById("btnApplyOutlineStyle").addEventListener("click", async 
 
 document.getElementById("planWordsPerScene").addEventListener("input", () => {
   const wps = Math.max(200, parseInt(document.getElementById("planWordsPerScene").value, 10) || 1500);
-  const targetW = (state.bundle && state.bundle.work.target_words) || 5000;
+  const targetW = (state.bundle && state.bundle.work.target_words) || 80000;
   const est = Math.min(60, Math.max(1, Math.floor((targetW + Math.floor(wps / 2)) / wps)));
   document.getElementById("btnSeedSlots").textContent = `Seed ${est} Blank Scenes`;
 });
