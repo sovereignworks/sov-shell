@@ -643,6 +643,9 @@ def compute_lifecycle(
     active_info = stages_out[current_idx]
     next_stage = STAGES[current_idx + 1] if current_idx + 1 < len(STAGES) else None
     can_advance = bool(next_stage and active_info["ready_to_advance"])
+    eff_wps = max(200, wps)
+    target_w = int(work.get("target_words") or 80000)
+    est_scenes = max(1, (target_w + eff_wps // 2) // eff_wps)
     return {
         "current_stage": current,
         "unlocked_stage": unlocked,
@@ -651,13 +654,11 @@ def compute_lifecycle(
         "draft_number": int(work.get("draft_number") or 1),
         "outline_style": work.get("outline_style") or "",
         "recommended_style": recommend_outline_style(
-            str(work.get("doc_type") or "novel"), int(work.get("target_words") or 80000)
+            str(work.get("doc_type") or "novel"), target_w
         ),
         "words_per_scene": wps,
         "recommended_words_per_scene": rec_wps,
-        "estimated_scenes": max(
-            1, int(round(int(work.get("target_words") or 80000) / max(200, wps)))
-        ),
+        "estimated_scenes": est_scenes,
         "act_budgets": compute_act_budgets(work, sections, wps),
         "can_advance": can_advance,
         "next_stage": next_stage,
