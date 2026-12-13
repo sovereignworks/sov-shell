@@ -309,10 +309,26 @@ def test_codex_v22_ui_surface_contract(tmp_path: Path, monkeypatch: pytest.Monke
             'id="edChapterList"',
             'id="btnSaveChapters"',
             'id="btnCoachResearch"',
+            'id="secPov"',
+            'id="povCharList"',
+            'id="btnPlanModeDoc"',
+            'id="btnPlanModeSingle"',
+            'id="btnDraftModeDoc"',
+            'id="btnDraftModeSingle"',
+            'id="planBeforeCards"',
+            'id="planAfterCards"',
+            'id="draftBeforeScenes"',
+            'id="draftAfterScenes"',
+            'id="secChapBreakBeforeSeq"',
+            "Scene &amp; Sequel Card",
+            "autoGrowAll",
+            "openSceneCardModal",
+            "povBreakHtml",
         ):
-            assert expected_id in html, f"missing v2.2 UI control: {expected_id}"
-        # Premature Stage 2 Chapter input must be gone.
+            assert expected_id in html, f"missing v2.2/v2.3 UI control: {expected_id}"
+        # Premature Stage 2 Chapter input & internal jargon must be gone.
         assert 'id="swChap"' not in html
+        assert "Unified Swain" not in html
 
 
 def test_review_regressions_swain_merge_cliffhanger_order_nosequel_and_act_weights(
