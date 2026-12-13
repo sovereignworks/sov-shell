@@ -424,7 +424,8 @@ def test_configured_director_and_filmstudio_ui_handlers(
     html = Path("sov_shell/static/index.html").read_text(encoding="utf-8")
     assert "openModal(" not in html and "renderMd(" not in html
     assert ".film-shot-grid, .inbox-compose-grid { grid-template-columns: 1fr; }" in html
-    assert "overflow-wrap: anywhere" in html
+    assert ".pill.wrap-pill" in html and 'class="pill wrap-pill"' in html
+    assert 'class="small muted inbox-text"' in html
     node_script = (
         "const fs=require('fs'),vm=require('vm');"
         "const html=fs.readFileSync('sov_shell/static/index.html','utf8');"

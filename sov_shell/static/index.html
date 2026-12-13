@@ -175,6 +175,8 @@
   .inbox-compose-grid { display: grid; grid-template-columns: 1fr 2fr 1.2fr auto; gap: 10px; align-items: end; margin-bottom: 10px; }
   .inbox-body-row, .inbox-reply-row { display: flex; gap: 8px; align-items: flex-start; }
   .inbox-text { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .pill.wrap-pill { white-space: normal; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
+  #viewFilmStudio .card, #viewAgentInbox .card, #viewFilmStudio .doc-scene-card { min-width: 0; overflow-wrap: anywhere; }
   @media (max-width: 640px) { .diff-grid { grid-template-columns: 1fr; } }
   .mobile-nav { display: none; }
 
@@ -2544,8 +2546,8 @@ function renderFilmBundle() {
         <div><strong>#${idx + 1} ${esc(s.title)}</strong> <span class="pill">${esc(s.camera_move)} · ${esc(s.duration_s)}s</span> <span class="pill ${s.status === "preview_ready" || s.status === "checked" ? "ok" : s.status === "failed" ? "warn" : ""}">${esc(s.status)}</span></div>
         <button type="button" class="soft" data-film-check-shot="${esc(s.id)}" data-film-asset="${esc(s.asset_ref || "")}">${s.asset_ref ? "Queue Check GLB" : "Queue Self-Test"}</button>
       </div>
-      ${s.asset_ref ? `<div class="small muted" style="margin-top:4px;">Local asset: <code>${esc(s.asset_ref)}</code></div>` : ""}
-      ${s.notes ? `<div class="small" style="margin-top:4px;">${esc(s.notes)}</div>` : ""}
+      ${s.asset_ref ? `<div class="small muted inbox-text" style="margin-top:4px;">Local asset: <code>${esc(s.asset_ref)}</code></div>` : ""}
+      ${s.notes ? `<div class="small inbox-text" style="margin-top:4px;">${esc(s.notes)}</div>` : ""}
       ${media}
     </div>`;
   }).join("") : `<div class="small muted">No shots yet. Add a shot above or ask the Creative Director on the right.</div>`;
@@ -2654,7 +2656,7 @@ async function loadAgentInbox() {
   listEl.innerHTML = items.length ? items.map(h => `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-        <div><strong>${esc(h.topic)}</strong> <span class="pill accent">${esc(h.sender_id)} → ${esc(h.recipient)}</span> <span class="pill ${h.status === "open" ? "warn" : "ok"}">${esc(h.status)}</span> ${h.needs_human_approval ? `<span class="pill purple">Needs Mark Approval</span>` : ""} ${h.ref_id ? `<span class="pill">${esc(h.ref_id)}</span>` : ""}</div>
+        <div><strong>${esc(h.topic)}</strong> <span class="pill accent wrap-pill">${esc(h.sender_id)} → ${esc(h.recipient)}</span> <span class="pill ${h.status === "open" ? "warn" : "ok"}">${esc(h.status)}</span> ${h.needs_human_approval ? `<span class="pill purple">Needs Mark Approval</span>` : ""} ${h.ref_id ? `<span class="pill wrap-pill">${esc(h.ref_id)}</span>` : ""}</div>
         <span class="small muted">${esc(String(h.created_at || "").slice(0, 19))}</span>
       </div>
       <div class="small inbox-text" style="margin-bottom:8px;">${esc(h.body)}</div>
