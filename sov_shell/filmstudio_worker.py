@@ -230,7 +230,7 @@ def check_glb_bytes(data: bytes) -> dict[str, Any]:
     """Validate a binary glTF 2.0 (.glb) payload and compute deterministic mesh/triangle metrics."""
     doc, bin_chunk = _parse_glb_chunks(data)
     asset = doc.get("asset")
-    if not isinstance(asset, dict) or str(asset.get("version") or "") != "2.0":
+    if not isinstance(asset, dict) or asset.get("version") != "2.0":
         raise ValueError("unsupported_gltf_asset_version")
     _validate_no_external_uris(doc)
     views = _validate_buffers_and_views(doc, len(bin_chunk))

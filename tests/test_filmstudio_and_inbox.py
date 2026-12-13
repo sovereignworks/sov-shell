@@ -75,6 +75,8 @@ def test_glb_checker_rejects_malformed_cyclic_oob_and_external_uri(tmp_path: Pat
         check_glb_bytes(valid[:-4])
     with pytest.raises(ValueError, match="unsupported_gltf_asset_version"):
         check_glb_bytes(valid.replace(b'"version":"2.0"', b'"version":"1.0"'))
+    with pytest.raises(ValueError, match="unsupported_gltf_asset_version"):
+        check_glb_bytes(valid.replace(b'"version":"2.0"', b'"version":2.0  '))
 
     verts = struct.pack("<9f", 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     bad_idx = struct.pack("<3H", 0, 1, 9)
