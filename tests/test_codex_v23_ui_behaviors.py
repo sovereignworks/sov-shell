@@ -52,9 +52,17 @@ function makeBundle() {
   };
 }
 
+const knownIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(x => x[1]));
+const els = new Map();
+function registerHtmlIds(markup) {
+  for (const hit of String(markup || "").matchAll(/\bid="([^"]+)"/g)) {
+    knownIds.add(hit[1]);
+  }
+}
+
 class FakeEl {
   constructor(id) {
-    this.id = id; this.value = ""; this.textContent = ""; this.innerHTML = "";
+    this.id = id; this.value = ""; this.textContent = ""; this._innerHTML = "";
     this.dataset = {}; this.style = {}; this.disabled = false; this.checked = false;
     this.scrollHeight = 140; this._listeners = {};
     this.classList = {
@@ -65,16 +73,21 @@ class FakeEl {
       contains: x => this.classList._set.has(x)
     };
   }
+  get innerHTML() { return this._innerHTML; }
+  set innerHTML(v) { this._innerHTML = String(v || ""); registerHtmlIds(this._innerHTML); }
   addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); }
   async trigger(ev) { for (const fn of (this._listeners[ev] || [])) await fn({ target: this, stopPropagation: () => {} }); }
   querySelectorAll() { return []; }
   querySelector() { return null; }
 }
-const els = new Map();
-const getEl = id => { if (!els.has(id)) els.set(id, new FakeEl(id)); return els.get(id); };
+const getEl = id => {
+  if (!knownIds.has(id)) return null;
+  if (!els.has(id)) els.set(id, new FakeEl(id));
+  return els.get(id);
+};
 const ctx = {
   console, setTimeout, clearTimeout, encodeURIComponent, Math, Date, JSON, Object, Array, Set, Map, RegExp, String, Number, Boolean, Error, Promise, parseInt,
-  document: { getElementById: getEl, querySelectorAll: () => [], querySelector: () => getEl("outlineCol") },
+  document: { getElementById: getEl, querySelectorAll: () => [], querySelector: () => new FakeEl("outlineCol") },
   window: {},
   fetch: async (url, opts = {}) => {
     const method = (opts.method || "GET").toUpperCase();
