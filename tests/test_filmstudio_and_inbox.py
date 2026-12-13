@@ -73,6 +73,8 @@ def test_glb_checker_rejects_malformed_cyclic_oob_and_external_uri(tmp_path: Pat
     valid = build_synthetic_glb(instances=1)
     with pytest.raises(ValueError, match="invalid_or_mismatched_glb_header"):
         check_glb_bytes(valid[:-4])
+    with pytest.raises(ValueError, match="unsupported_gltf_asset_version"):
+        check_glb_bytes(valid.replace(b'"version":"2.0"', b'"version":"1.0"'))
 
     verts = struct.pack("<9f", 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     bad_idx = struct.pack("<3H", 0, 1, 9)
@@ -260,6 +262,23 @@ def test_filmstudio_project_director_idempotency_and_worker_roundtrip(tmp_path: 
     assert bundle["shots"][0]["status"] == "preview_ready"
     assert bundle["shots"][0]["preview_url"] == preview_url
 
+    # Cross-project shot_id ownership check (422) & archived world entries excluded
+    p2 = client.post("/api/film/projects", headers=hdr, json={"title": "Other Reel"}).json()[
+        "project"
+    ]["id"]
+    bad_shot = client.post(
+        f"/api/film/projects/{p2}/jobs",
+        headers=hdr,
+        json={"kind": "check_glb_selftest", "shot_id": shot_id, "payload": {}},
+    )
+    assert bad_shot.status_code == 422
+    if world_id:
+        app_vault = client.app.state.host.vault  # type: ignore[union-attr]
+        for ent in bundle["world_entries"]:
+            app_vault.archive_entry_to_scrapbook(ent["id"])
+        refreshed = client.get(f"/api/film/projects/{pid}").json()["bundle"]
+        assert refreshed["world_entries"] == []
+
 
 def test_agent_inbox_proxy_unconfigured_and_live_http(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -357,3 +376,62 @@ def test_agent_inbox_proxy_unconfigured_and_live_http(
 def test_poll_once_rejects_public_internet_url(tmp_path: Path) -> None:
     with pytest.raises(PermissionError):
         poll_once("https://evil.example.com", "tok", "bombadil", tmp_path)
+
+
+def test_configured_director_and_filmstudio_ui_handlers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    class _StubAgent(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def do_POST(self) -> None:
+            _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            ans = 'Great framing.\n```film-proposals\n[{"kind":"add_shot","title":"Dawn Harbor"}]\n```'
+            out = json.dumps({"state": "done", "model": "gpt-6.3-astra", "answer": ans}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _StubAgent)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        tok = tmp_path / "coach_tok"
+        tok.write_text("stub-agent-tok\n", encoding="utf-8")
+        monkeypatch.setenv("SOV_COACH_AGENT_URL", f"http://127.0.0.1:{port}")
+        monkeypatch.setenv("SOV_COACH_AGENT_TOKEN_FILE", str(tok))
+        client, hdr, _ = _boot_shell(tmp_path)
+        pid = client.post(
+            "/api/film/projects", headers=hdr, json={"title": "Configured Reel"}
+        ).json()["project"]["id"]
+        dr = client.post(
+            f"/api/film/projects/{pid}/director", headers=hdr, json={"message": "Plan dawn shot"}
+        )
+        assert dr.status_code == 200
+        assert dr.json()["model"] == "gpt-6.3-astra"
+        assert dr.json()["proposals"][0]["title"] == "Dawn Harbor"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    html = Path("sov_shell/static/index.html").read_text(encoding="utf-8")
+    assert "openModal(" not in html and "renderMd(" not in html
+    node_script = (
+        "const fs=require('fs'),vm=require('vm');"
+        "const html=fs.readFileSync('sov_shell/static/index.html','utf8');"
+        "const js=html.match(/<script>([\\s\\S]*?)<\\/script>/)[1];"
+        "const els=new Map();const mk=(id)=>{if(!els.has(id)){const ls={};els.set(id,{id,value:'',checked:false,textContent:'',innerHTML:'',style:{},dataset:{},classList:{add(){},remove(){},toggle(){}},addEventListener(e,fn){(ls[e]=ls[e]||[]).push(fn);},_emit(e,ev){(ls[e]||[]).forEach(f=>f(ev||{target:{id,value:''}}));},querySelectorAll(){return[];},querySelector(){return null;}});}return els.get(id);};"
+        "const ctx={window:{},document:{getElementById:mk,querySelectorAll(){return[];}},fetch:async(u)=>({ok:true,json:async()=>u.includes('/api/film/projects/')?{bundle:{project:{id:'p1',title:'Demo',director_model:'gpt-6.3-astra'},shots:[],jobs:[],world_entries:[]}}:{projects:[{id:'p1',title:'Demo',shot_count:0}],worlds:[],works:[],status:{},author:{}}}),localStorage:{getItem(){return null;},setItem(){}},console,setTimeout,clearTimeout,URLSearchParams,encodeURIComponent,JSON,Number,Boolean,String,Array,Object,Math,RegExp,Date,Promise,Error};"
+        "vm.runInNewContext(js,ctx);"
+        "ctx.document.getElementById('btnNewFilmProject')._emit('click');"
+        "if(!ctx.document.getElementById('modalBody').innerHTML.includes('New FilmStudio Project'))throw new Error('modal missing');"
+        "ctx.openFilmStudio('p1').then(()=>{if(!ctx.document.getElementById('filmDirectorFeed').innerHTML.includes('<strong>Demo</strong>'))throw new Error('feed missing');console.log('FILM_UI_OK');}).catch(e=>{console.error(e);process.exit(1);});"
+    )
+    proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert "FILM_UI_OK" in proc.stdout

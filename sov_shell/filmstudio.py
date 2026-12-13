@@ -186,7 +186,7 @@ class FilmStudioStore:
             if wid:
                 wrows = self.vault._conn.execute(
                     "SELECT id, entry_type, name, summary FROM world_entries "
-                    "WHERE world_id = ? AND status = 'active' ORDER BY name ASC LIMIT 30",
+                    "WHERE world_id = ? AND status = 'active' AND archived = 0 ORDER BY name ASC LIMIT 30",
                     (wid,),
                 ).fetchall()
                 world_entries = [dict(r) for r in wrows]
@@ -288,13 +288,20 @@ class FilmStudioStore:
         clean_kind = kind.strip()
         if clean_kind not in ALLOWED_JOB_KINDS:
             raise ValueError(f"Unsupported job kind: {clean_kind}")
-        canon = _canonical_json(payload)
-        idem = idempotency_key.strip()
+        canon, idem, clean_shot = _canonical_json(payload), idempotency_key.strip(), shot_id.strip()
         with self.vault._lock:
             if not self.vault._conn.execute(
                 "SELECT 1 FROM film_projects WHERE id = ?", (project_id,)
             ).fetchone():
                 raise KeyError(f"Unknown film project: {project_id}")
+            if (
+                clean_shot
+                and not self.vault._conn.execute(
+                    "SELECT 1 FROM film_shots WHERE id = ? AND project_id = ?",
+                    (clean_shot, project_id),
+                ).fetchone()
+            ):
+                raise ValueError("shot_not_in_project")
             if idem:
                 prev = self.vault._conn.execute(
                     "SELECT * FROM film_jobs WHERE project_id = ? AND idempotency_key = ?",
@@ -303,7 +310,7 @@ class FilmStudioStore:
                 if prev:
                     if (
                         prev["kind"] != clean_kind
-                        or prev["shot_id"] != shot_id
+                        or prev["shot_id"] != clean_shot
                         or prev["payload_json"] != canon
                     ):
                         raise IdempotencyConflictError(
@@ -315,12 +322,12 @@ class FilmStudioStore:
             self.vault._conn.execute(
                 "INSERT INTO film_jobs (id, project_id, shot_id, kind, status, idempotency_key, "
                 "payload_json, created_at) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
-                (jid, project_id, shot_id.strip(), clean_kind, idem, canon, ts),
+                (jid, project_id, clean_shot, clean_kind, idem, canon, ts),
             )
-            if shot_id.strip():
+            if clean_shot:
                 self.vault._conn.execute(
                     "UPDATE film_shots SET status = 'queued', updated_at = ? WHERE id = ? AND project_id = ?",
-                    (ts, shot_id.strip(), project_id),
+                    (ts, clean_shot, project_id),
                 )
             self.vault._conn.commit()
             row = self.vault._conn.execute(
@@ -410,8 +417,8 @@ class FilmStudioStore:
                 )
                 self.vault._conn.execute(
                     "UPDATE film_shots SET status = ?, preview_url = COALESCE(NULLIF(?, ''), preview_url), "
-                    "updated_at = ? WHERE id = ?",
-                    (shot_status, preview_url, ts, row["shot_id"]),
+                    "updated_at = ? WHERE id = ? AND project_id = ?",
+                    (shot_status, preview_url, ts, row["shot_id"], row["project_id"]),
                 )
             self.vault._conn.commit()
             updated = self.vault._conn.execute(

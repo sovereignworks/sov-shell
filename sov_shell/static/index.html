@@ -2579,7 +2579,7 @@ function renderFilmDirectorFeed() {
         <div class="proposal-actions">${pr._applied ? `<span class="pill ok">Applied</span>` : `<button type="button" class="primary" data-film-apply="${i}:${pi}">Apply</button>`}</div>
       </div>`
     ).join("");
-    return `<div class="msg ${m.role === "user" ? "user" : "bot"}"><div class="md-body">${m.role === "user" ? esc(m.text) : renderMd(m.text)}</div>${propsHtml}</div>`;
+    return `<div class="msg ${m.role === "user" ? "user" : "bot"}">${m.role === "user" ? `<div class="md-body">${esc(m.text)}</div>` : renderSafeMarkdown(m.text)}${propsHtml}</div>`;
   }).join("");
   feed.querySelectorAll("[data-film-apply]").forEach(btn => {
     btn.addEventListener("click", async () => {
@@ -2690,7 +2690,7 @@ document.getElementById("btnNewFilmProject").addEventListener("click", () => {
   const worldOpts = `<option value="">None (Standalone)</option>` + (filmState.worlds || []).map(w =>
     `<option value="${esc(w.id)}">${esc(w.name)}</option>`
   ).join("");
-  openModal("New FilmStudio Project", `
+  showModal(`<h3>New FilmStudio Project</h3>
     <div class="field" style="margin-bottom:10px;"><label for="newFilmTitle">Project Title</label><input id="newFilmTitle" placeholder="e.g. Harbor Flyover Reel" /></div>
     <div class="field" style="margin-bottom:10px;"><label for="newFilmLogline">Visual Brief / Logline</label><input id="newFilmLogline" placeholder="Dawn aerial establishing sequence over the harbor" /></div>
     <div class="field" style="margin-bottom:10px;"><label for="newFilmWorld">Link to Shared World</label><select id="newFilmWorld">${worldOpts}</select></div>

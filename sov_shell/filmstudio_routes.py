@@ -195,10 +195,15 @@ def _run_director_turn(
     agent_url, token_file, _ = host.coach_cfg
     model = str(proj.get("director_model") or "gpt-6.3-astra")
     if agent_url and token_file and Path(token_file).is_file():
-        sid = host.session_for(f"film:{project_id}", lane="story-coach-pro", update_lane=False)
+        sess = host.state.create_session(
+            "filmstudio",
+            active_lane="story-coach-pro",
+            pack_sha256="filmstudio-v0",
+            scope=f"film:{project_id}",
+        )
         raw = run_coach_pro_turn(
             state=host.state,
-            session_id=sid,
+            session_id=str(sess["session_id"]),
             lane="story-coach-pro",
             message=prompt,
             agent_url=agent_url,
