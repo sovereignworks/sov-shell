@@ -429,9 +429,10 @@ def test_configured_director_and_filmstudio_ui_handlers(
         html,
     )
     assert m and int(m.group(1)) >= 640 and "grid-template-columns: 1fr" in m.group(2)
+    assert ".film-shot-grid" in m.group(2) and ".inbox-compose-grid" in m.group(2)
     assert "flex-wrap: wrap" in m.group(2) and ".pill.wrap-pill" in html
     assert 'class="pill wrap-pill"' in html and 'class="small muted inbox-text"' in html
-    assert "grid-template-columns:1fr 2fr" not in html
+    assert "grid-template-columns:1fr 2fr" not in html and "grid-template-columns:2fr" not in html
     node_script = (
         "const fs=require('fs'),vm=require('vm');"
         "const html=fs.readFileSync('sov_shell/static/index.html','utf8');"
