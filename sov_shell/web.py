@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict
 from sov_expert.config import SubscriptionDisabledError
 
 from sov_shell.agent_native import ShellEventBus, register_agent_native_routes
+from sov_shell.filmstudio_routes import register_filmstudio_routes
 from sov_shell.host import MegaAppHost
 from sov_shell.vault_routes import register_vault_routes
 
@@ -365,5 +366,11 @@ def create_app(
         check_session=lambda c: _check_session(session_secret, c),
         check_mutation=lambda c, t: _check_mutation_auth(session_secret, csrf_token, c, t),
         run_or_http=_run_or_http,
+    )
+    register_filmstudio_routes(
+        app,
+        host,
+        check_session=lambda c: _check_session(session_secret, c),
+        check_mutation=lambda c, t: _check_mutation_auth(session_secret, csrf_token, c, t),
     )
     return app

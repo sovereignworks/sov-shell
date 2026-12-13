@@ -23,4 +23,8 @@ capabilities = [
   { id = "agent-native-sync", note = "Generic Agent-Native Command Bus with dry-run previews, live SSE sync, shared UI state, and atomic generic command proposals" },
   { id = "vault-codex-migration", note = "Deterministic Vault->Codex round-trip importer preserving acts, Swain fields, edition flags, and legacy SQLite v1.1 auto-upgrade" },
   { id = "codex-v22-craft", note = "Pantser mode, unified Swain scene+sequel, genre pacing budgets, Research Binder, Reverse Outline loop-back, and Stage 5 cliffhanger chapter breaks" },
+  { id = "filmstudio-v0", note = "FilmStudio SOV-APP v0: World-linked projects, shots, Astra Creative Director proposals, and idempotent worker job store" },
+  { id = "filmstudio-api-routes", note = "FilmStudio FastAPI routes, preview serving, and Bearer-authenticated pull-only worker claim/complete endpoints" },
+  { id = "filmstudio-glb-worker", note = "Standalone stdlib Bombadil pull-only worker with strict binary glTF 2.0 (.glb) validator" },
+  { id = "agent-handoff-inbox", note = "Shared Agent Handoff Inbox UI and sov-agile HTTP bridge for cross-agent coordination" },
 ]
