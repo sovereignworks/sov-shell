@@ -75,6 +75,14 @@ def _append_chapter_chunk(
         )
 
 
+def _resolve_sequel_chapter(swain: dict[str, Any], ch_title: str, next_num: int) -> str:
+    seq_ch = str(swain.get("sequel_chapter_title") or "").strip() or f"Chapter {next_num}"
+    if seq_ch.lower() == ch_title.lower():
+        cand = f"Chapter {next_num}"
+        return f"Chapter {next_num + 1}" if cand.lower() == ch_title.lower() else cand
+    return seq_ch
+
+
 def _add_section_to_chapters(chapters: list[dict[str, Any]], sec: dict[str, Any]) -> None:
     if not bool(sec.get("include_in_edition", 1)):
         return
@@ -88,9 +96,7 @@ def _add_section_to_chapters(chapters: list[dict[str, Any]], sec: dict[str, Any]
     ch_title = explicit_ch or (chapters[-1]["title"] if chapters else "Chapter 1")
     if prose and seq_prose and swain.get("chapter_break_before_sequel"):
         _append_chapter_chunk(chapters, ch_title, str(sec["id"]), prose)
-        seq_ch = (
-            str(swain.get("sequel_chapter_title") or "").strip() or f"Chapter {len(chapters) + 1}"
-        )
+        seq_ch = _resolve_sequel_chapter(swain, ch_title, len(chapters) + 1)
         _append_chapter_chunk(chapters, seq_ch, f"{sec['id']}_seq", seq_prose)
         return
     _append_chapter_chunk(

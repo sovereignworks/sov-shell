@@ -131,7 +131,26 @@
   .paper, .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 14px; }
   .swain-box { border: 1px solid #dbeafe; background: #f8fbff; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
   .swain-box.sequel-box { border-color: #ddd6fe; background: #faf8ff; }
-  .prose-area { min-height: 330px; font-family: Georgia, "Times New Roman", serif; font-size: 16.5px; line-height: 1.76; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; resize: vertical; background: #fffefb; }
+  .prose-area { min-height: 180px; font-family: Georgia, "Times New Roman", serif; font-size: 16.5px; line-height: 1.76; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; resize: vertical; background: #fffefb; }
+  .auto-grow { overflow-y: hidden; resize: vertical; min-height: 56px; }
+  .pov-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; white-space: nowrap; }
+  .pov-break { text-align: center; padding: 10px 0; color: var(--muted); font-size: 14px; letter-spacing: 0.35em; user-select: none; }
+  .pov-break small { display: block; letter-spacing: 0.02em; font-size: 11px; color: #7c3aed; margin-top: 2px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .outline-pov-break { text-align: center; font-size: 10px; color: #7c3aed; letter-spacing: 0.25em; padding: 2px 0; opacity: .85; user-select: none; }
+  .doc-act-bar { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 2px 6px; border-bottom: 1px solid var(--border); margin: 8px 0 10px; display: flex; justify-content: space-between; align-items: center; }
+  .doc-scene-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .doc-scene-card:hover { border-color: #93c5fd; background: #fbfdff; }
+  .novel-stream { background: #fffefb; border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 26px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .scene-marker { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px dashed #d6d0c4; padding: 9px 0 6px; margin-top: 16px; font-size: 12px; color: var(--muted); }
+  .scene-marker:first-child { border-top: none; margin-top: 0; padding-top: 0; }
+  .scene-marker-link { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; font-size: 11px; color: var(--text); cursor: pointer; }
+  .scene-marker-link:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .chapter-indicator { display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; font-family: Georgia, serif; font-size: 15px; font-weight: 700; color: var(--text); }
+  .chapter-indicator::before, .chapter-indicator::after { content: ""; flex: 1; height: 1px; background: #cbd5e1; }
+  .novel-prose { font-family: Georgia, "Times New Roman", serif; font-size: 16.5px; line-height: 1.82; color: #1c1917; margin: 4px 0 8px; white-space: pre-wrap; cursor: text; padding: 4px 2px; border-radius: 6px; }
+  .novel-prose:hover { background: rgba(29,78,216,.025); }
+  .novel-sequel { font-family: Georgia, "Times New Roman", serif; font-size: 16.5px; line-height: 1.82; color: #292524; margin: 6px 0 8px; padding: 4px 0 4px 12px; border-left: 2px solid #e7d5b5; white-space: pre-wrap; cursor: text; }
+  .novel-inline-bar { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
   .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
   .field label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
   .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -289,8 +308,8 @@
       </div>
 
       <div id="obPlotterFields">
-        <div class="field" style="margin-bottom:8px;"><label>Basic Plot / Premise</label><textarea id="obPremise" rows="2" placeholder="What happens in this story?"></textarea></div>
-        <div class="field" style="margin-bottom:8px;"><label>One-Sentence Logline</label><textarea id="obLogline" rows="2" placeholder="When [inciting event], a [protagonist] must [goal] before [stakes]..."></textarea></div>
+        <div class="field" style="margin-bottom:8px;"><label>Basic Plot / Premise</label><textarea id="obPremise" class="auto-grow" rows="2" placeholder="What happens in this story?"></textarea></div>
+        <div class="field" style="margin-bottom:8px;"><label>One-Sentence Logline</label><textarea id="obLogline" class="auto-grow" rows="2" placeholder="When [inciting event], a [protagonist] must [goal] before [stakes]..."></textarea></div>
         <div class="field" style="margin-bottom:8px;"><label>Deep Meaning / Universal Truth</label><input id="obTruth" placeholder="The human truth the whole story tests..." /></div>
         <div class="field" style="margin-bottom:8px;"><label>Pinned Ending (Optional Day-1 Target)</label><input id="obEnding" placeholder="Already know how it ends? Pin it here..." /></div>
         <div class="field" style="margin-bottom:10px;"><label>Outline Style</label><select id="obOutlineStyle"></select></div>
@@ -397,17 +416,23 @@
                 <div class="field"><label>Target Words</label><input id="cTargetWords" type="number" /></div>
                 <div class="field"><label>Primary Genre</label><input id="cGenre" list="genreChoices" /></div>
               </div>
-              <div class="field" style="margin-bottom:8px;"><label>Universal Truth (Deep Meaning)</label><textarea id="cTruth" rows="2"></textarea></div>
-              <div class="field" style="margin-bottom:8px;"><label>One-Sentence Logline</label><textarea id="cLogline" rows="2"></textarea></div>
-              <div class="field" style="margin-bottom:8px;"><label>Premise</label><textarea id="cPremise" rows="2"></textarea></div>
-              <div class="field" style="margin-bottom:10px;"><label>Pinned Ending</label><textarea id="cEnding" rows="2"></textarea></div>
+              <div class="field" style="margin-bottom:8px;"><label>Universal Truth (Deep Meaning)</label><textarea id="cTruth" class="auto-grow" rows="2"></textarea></div>
+              <div class="field" style="margin-bottom:8px;"><label>One-Sentence Logline</label><textarea id="cLogline" class="auto-grow" rows="2"></textarea></div>
+              <div class="field" style="margin-bottom:8px;"><label>Premise</label><textarea id="cPremise" class="auto-grow" rows="2"></textarea></div>
+              <div class="field" style="margin-bottom:10px;"><label>Pinned Ending</label><textarea id="cEnding" class="auto-grow" rows="2"></textarea></div>
               <button id="btnSaveConcept" class="primary" type="button">Save Vision</button>
             </div>
 
-            <!-- Stage 2 Planning: Outline Style + Pacing Budgets + Unified Scene+Sequel Swain Card -->
+            <!-- Stage 2 Planning: Outline Style + Pacing Budgets + Scrollable All-Scenes Sheet & Scene/Sequel Card -->
             <div id="panePlanning" class="hidden">
               <div class="card">
-                <h2 style="font-family:Georgia,serif;margin:0 0 6px;">Stage 2: Outlining &amp; Pacing (Acts → Scenes &amp; Sequels)</h2>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                  <h2 style="font-family:Georgia,serif;margin:0;">Stage 2: Outlining &amp; Pacing (Acts → Scenes &amp; Sequels)</h2>
+                  <div style="display:flex;gap:6px;">
+                    <button id="btnPlanModeDoc" class="primary" type="button" style="padding:4px 10px;font-size:12px;">All Scenes</button>
+                    <button id="btnPlanModeSingle" type="button" style="padding:4px 10px;font-size:12px;">Single Card</button>
+                  </div>
+                </div>
                 <div class="field-grid">
                   <div class="field"><label>Macro Outline Style</label><select id="planStyleSelect"></select></div>
                   <div class="field"><label>Suggested Words / Scene (Genre)</label><input id="planWordsPerScene" type="number" min="200" step="100" /></div>
@@ -420,9 +445,10 @@
                 <div id="planActBudgets" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;"></div>
               </div>
 
+              <div id="planBeforeCards"></div>
               <div id="planSwainCard" class="paper">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-                  <strong style="font-size:16px;">Unified Swain Scene + Sequel Card</strong>
+                  <strong style="font-size:16px;">Scene &amp; Sequel Card</strong>
                   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                     <label class="edition-toggle" style="font-size:12px;"><input id="swNoSequel" type="checkbox" /><span>No Sequel (Fast Cut / POV Switch)</span></label>
                     <button id="btnSaveSwain" class="primary" type="button">Save Card</button>
@@ -432,61 +458,75 @@
                 <div id="swCausalBanner" class="small muted hidden" style="padding:6px 10px;border-radius:8px;background:var(--surface-2);margin-bottom:10px;"></div>
                 <div class="field-grid">
                   <div class="field"><label>Scene Title</label><input id="swTitle" /></div>
+                  <div class="field"><label>POV Character</label><input id="swPov" list="povCharList" placeholder="e.g. Arthur Vance" /></div>
                   <div class="field"><label>Act / Movement</label><input id="swAct" /></div>
-                  <div class="field"><label>Beat Summary / Purpose</label><input id="swGoalSum" /></div>
+                </div>
+                <div class="field-grid">
+                  <div class="field" style="grid-column:span 2;"><label>Beat Summary / Purpose</label><input id="swGoalSum" /></div>
+                  <div class="field"><label>Locale</label><input id="swLoc" /></div>
+                  <div class="field"><label>Timeline Date</label><input id="swDate" placeholder="e.g. 1970-10-14" /></div>
+                  <div class="field"><label>Day #</label><input id="swDay" type="number" /></div>
                 </div>
                 <div id="swSceneFields" class="swain-box">
-                  <div class="small" style="font-weight:700;color:var(--accent);margin-bottom:6px;">SCENE HALF (External Action)</div>
+                  <div class="small" style="font-weight:700;color:var(--accent);margin-bottom:6px;">SCENE (External Action)</div>
                   <div class="field-grid">
-                    <div class="field"><label>Goal</label><textarea id="swGoal" rows="2"></textarea></div>
-                    <div class="field"><label>Conflict</label><textarea id="swConflict" rows="2"></textarea></div>
-                    <div class="field"><label>Disaster / Turn</label><textarea id="swDisaster" rows="2"></textarea></div>
+                    <div class="field"><label>Goal</label><textarea id="swGoal" class="auto-grow" rows="2"></textarea></div>
+                    <div class="field"><label>Conflict</label><textarea id="swConflict" class="auto-grow" rows="2"></textarea></div>
+                    <div class="field"><label>Disaster / Turn</label><textarea id="swDisaster" class="auto-grow" rows="2"></textarea></div>
                   </div>
                 </div>
                 <div id="swSequelFields" class="swain-box sequel-box">
-                  <div class="small" style="font-weight:700;color:#8a5a00;margin-bottom:6px;">SEQUEL HALF (Internal Reaction → Next Goal)</div>
+                  <div class="small" style="font-weight:700;color:#8a5a00;margin-bottom:6px;">SEQUEL (Internal Reaction → Next Goal)</div>
                   <div class="field-grid">
-                    <div class="field"><label>Emotion (Reaction)</label><textarea id="swEmotion" rows="2"></textarea></div>
-                    <div class="field"><label>Thought (Dilemma)</label><textarea id="swThought" rows="2"></textarea></div>
-                    <div class="field"><label>Decision</label><textarea id="swDecision" rows="2"></textarea></div>
-                    <div class="field"><label>Action → New Goal</label><textarea id="swAction" rows="2"></textarea></div>
+                    <div class="field"><label>Emotion (Reaction)</label><textarea id="swEmotion" class="auto-grow" rows="2"></textarea></div>
+                    <div class="field"><label>Thought (Dilemma)</label><textarea id="swThought" class="auto-grow" rows="2"></textarea></div>
+                    <div class="field"><label>Decision</label><textarea id="swDecision" class="auto-grow" rows="2"></textarea></div>
+                    <div class="field"><label>Action → New Goal</label><textarea id="swAction" class="auto-grow" rows="2"></textarea></div>
                   </div>
-                </div>
-                <div class="field-grid">
-                  <div class="field"><label>POV</label><input id="swPov" /></div>
-                  <div class="field"><label>Locale</label><input id="swLoc" /></div>
-                  <div class="field"><label>Day #</label><input id="swDay" type="number" /></div>
-                  <div class="field"><label>Timeline Date</label><input id="swDate" placeholder="e.g. 1970-10-14" /></div>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;">
                   <label class="edition-toggle"><input id="swIncludeEdition" type="checkbox" checked /><span>Include in Reader Edition (EPUB / KDP Print)</span></label>
                   <span id="swEditionHint" class="small muted">Included in compiled manuscript · Chapters assigned later in Stage 5 Editorial</span>
                 </div>
               </div>
+              <div id="planAfterCards"></div>
+              <datalist id="povCharList"></datalist>
             </div>
 
-            <!-- Stage 3 Drafting: Pinned Swain Card + Calm Serif Editor + Auto-Linked Bible/Research Pills -->
-            <div id="paneDraft" class="paper hidden">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                <input id="secTitle" style="font-family:Georgia,serif;font-size:20px;font-weight:600;border:none;padding:4px 0;flex:1 1 320px;min-width:260px;" />
-                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                  <span id="secWords" class="pill ok">0 words</span>
-                  <button id="btnBackfillSwain" class="soft" type="button">✦ Backfill Swain</button>
-                  <button id="btnFocus" type="button">Focus</button>
-                  <button id="btnSaveSec" class="primary" type="button">Save Prose</button>
-                  <button id="btnArchiveSec" class="danger-soft" type="button">Cut</button>
+            <!-- Stage 3 Drafting: Continuous All-Scenes Document Stream + Active Scene Editor -->
+            <div id="paneDraft" class="hidden">
+              <div class="card" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="small muted"><strong>Stage 3 · Manuscript</strong> — Scroll through all scenes like a document; click any scene to edit it in place. POV switches auto-insert <strong>• • •</strong>.</span>
+                <div style="display:flex;gap:6px;">
+                  <button id="btnDraftModeDoc" class="primary" type="button" style="padding:4px 10px;font-size:12px;">All Scenes (Document)</button>
+                  <button id="btnDraftModeSingle" type="button" style="padding:4px 10px;font-size:12px;">Single Scene</button>
                 </div>
               </div>
-              <div id="pinnedSwainSummary" class="swain-box" style="padding:9px 12px;font-size:12.5px;"></div>
-              <textarea id="secProse" class="prose-area" placeholder="Write your scene prose here..."></textarea>
-              <div id="secSequelWrap" style="margin-top:12px;border-top:1px dashed var(--border);padding-top:10px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                  <strong style="font-size:12.5px;color:#8a5a00;">Sequel Prose (Reaction &amp; Decision — optional separate half for Stage 5 cliffhanger splits)</strong>
-                  <span id="secSeqHint" class="small muted">Optional</span>
+              <div id="draftBeforeScenes"></div>
+              <div id="activeDraftEditor" class="paper">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                  <input id="secTitle" style="font-family:Georgia,serif;font-size:20px;font-weight:600;border:none;padding:4px 0;flex:1 1 280px;min-width:220px;" />
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#5b21b6;font-weight:600;">POV:<input id="secPov" list="povCharList" placeholder="POV character" style="width:155px;padding:4px 8px;font-size:12.5px;border-color:#ddd6fe;background:#faf5ff;" /></label>
+                    <span id="secWords" class="pill ok">0 words</span>
+                    <button id="btnBackfillSwain" class="soft" type="button">✦ Fill Beats from Prose</button>
+                    <button id="btnFocus" type="button">Focus</button>
+                    <button id="btnSaveSec" class="primary" type="button">Save Prose</button>
+                    <button id="btnArchiveSec" class="danger-soft" type="button">Cut</button>
+                  </div>
                 </div>
-                <textarea id="secSequelProse" class="prose-area" style="min-height:130px;" placeholder="Write the character's aftermath, dilemma, and decision here (or leave blank if folded into Scene prose above)..."></textarea>
+                <div id="pinnedSwainSummary" class="swain-box" style="padding:9px 12px;font-size:12.5px;"></div>
+                <textarea id="secProse" class="prose-area auto-grow" placeholder="Write your scene prose here..."></textarea>
+                <div id="secSequelWrap" style="margin-top:12px;border-top:1px dashed var(--border);padding-top:10px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                    <strong style="font-size:12.5px;color:#8a5a00;">Sequel Prose (Reaction &amp; Decision)</strong>
+                    <label class="edition-toggle" style="font-size:11.5px;"><input id="secChapBreakBeforeSeq" type="checkbox" /><span>Optional chapter break before Sequel (cliffhanger)</span></label>
+                  </div>
+                  <textarea id="secSequelProse" class="prose-area auto-grow" style="min-height:110px;" placeholder="Write the character's aftermath, dilemma, and decision here (or leave blank if folded into Scene prose above)..."></textarea>
+                </div>
+                <div id="entityLinksBar" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:12px;"></div>
               </div>
-              <div id="entityLinksBar" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:12px;"></div>
+              <div id="draftAfterScenes"></div>
             </div>
 
             <!-- Stage 4 Revising: Reverse Outline + Continuous Read-Through + Multi-Draft Loop-Back -->
@@ -584,7 +624,7 @@
               <div class="field"><label>ISBN</label><input id="pIsbn" /></div>
               <div class="field"><label>Series</label><input id="pSeries" /></div>
             </div>
-            <div class="field" style="margin-bottom:10px;"><label>Back-Cover Blurb</label><textarea id="pBlurb" rows="3"></textarea></div>
+            <div class="field" style="margin-bottom:10px;"><label>Back-Cover Blurb</label><textarea id="pBlurb" class="auto-grow" rows="3"></textarea></div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
               <button id="btnSavePubMeta" type="button">Save Specs (Auto-Syncs Cover)</button>
               <button id="btnStageRelease" class="soft" type="button">Stage Release</button>
@@ -648,8 +688,60 @@ const STAGE_LABELS = {
 const state = {
   home: null, status: null, bundle: null, activeWorkId: null, activeSectionId: null,
   showBible: false, focusMode: false, proseDirty: false, swainDirty: false, _navSeq: 0,
+  planViewMode: "doc", draftViewMode: "doc",
   chatsByWork: {}, selectedLane: "qwen-aule-local", lastUiStateKey: "", codexStoryByWork: {}
 };
+
+function autoGrow(el) {
+  if (!el) return;
+  el.style.height = "auto";
+  if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 4}px`;
+}
+
+function autoGrowAll(root = document) {
+  const run = () => {
+    if (root && typeof root.querySelectorAll === "function") {
+      root.querySelectorAll("textarea.auto-grow").forEach(el => autoGrow(el));
+    }
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+  else run();
+}
+
+function isPovSwitch(prevSec, curSec) {
+  const p1 = ((prevSec && prevSec.pov) || "").trim();
+  const p2 = ((curSec && curSec.pov) || "").trim();
+  return Boolean(p1 && p2 && p1.toLowerCase() !== p2.toLowerCase());
+}
+
+function computeNextChapterTitle(secs, afterSecId = "", avoidTitle = "") {
+  const list = secs || [];
+  let maxNum = 1;
+  let breaks = 1;
+  list.forEach((x, idx) => {
+    const t = (x.chapter_title || "").trim();
+    const m = t.match(/\b(\d+)\b/);
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    if (idx > 0 && t) breaks += 1;
+    if ((x.swain || {}).chapter_break_before_sequel) {
+      breaks += 1;
+      const sm = ((x.swain || {}).sequel_chapter_title || "").match(/\b(\d+)\b/);
+      if (sm) maxNum = Math.max(maxNum, parseInt(sm[1], 10));
+    }
+  });
+  let cand = `Chapter ${Math.max(maxNum, breaks) + 1}`;
+  if (avoidTitle && cand.toLowerCase() === avoidTitle.trim().toLowerCase()) {
+    cand = `Chapter ${Math.max(maxNum, breaks) + 2}`;
+  }
+  return cand;
+}
+
+function povBreakHtml(prevSec, curSec, showLabel = true) {
+  if (!isPovSwitch(prevSec, curSec)) return "";
+  const p1 = (prevSec.pov || "").trim();
+  const p2 = (curSec.pov || "").trim();
+  return `<div class="pov-break">• • •${showLabel ? `<small>POV switch: ${esc(p1)} → ${esc(p2)}</small>` : ""}</div>`;
+}
 try { state.codexStoryByWork = JSON.parse(localStorage.getItem("sov_codex_story_map") || "{}") || {}; } catch {}
 
 function saveCodexStoryMap() {
@@ -693,14 +785,28 @@ function setProseDirty(flag) {
 async function flushDirtyProse(force = false) {
   if ((!state.proseDirty && !force) || !state.activeSectionId || !state.bundle) return false;
   const titleEl = document.getElementById("secTitle");
+  const povEl = document.getElementById("secPov");
   const proseEl = document.getElementById("secProse");
   const seqEl = document.getElementById("secSequelProse");
   if (!titleEl || !proseEl) return false;
   const curSec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
-  const nextSwain = { ...((curSec && curSec.swain) || {}), sequel_prose: seqEl ? seqEl.value : "" };
-  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
-    patch: { title: titleEl.value.trim(), prose: proseEl.value, swain: nextSwain }
-  });
+  const seqBreakEl = document.getElementById("secChapBreakBeforeSeq");
+  const prevSw = (curSec && curSec.swain) || {};
+  const curCh = ((curSec && curSec.chapter_title) || "").trim();
+  const prevSeqTitle = (prevSw.sequel_chapter_title || "").trim();
+  const seqBreakTitle = (prevSeqTitle && prevSeqTitle.toLowerCase() !== curCh.toLowerCase())
+    ? prevSeqTitle
+    : computeNextChapterTitle(state.bundle.sections || [], state.activeSectionId, curCh);
+  const seqBreakPatch = seqBreakEl
+    ? {
+        chapter_break_before_sequel: Boolean(seqBreakEl.checked),
+        sequel_chapter_title: seqBreakEl.checked ? seqBreakTitle : ""
+      }
+    : {};
+  const nextSwain = { ...prevSw, sequel_prose: seqEl ? seqEl.value : "", ...seqBreakPatch };
+  const patch = { title: titleEl.value.trim(), prose: proseEl.value, swain: nextSwain };
+  if (povEl) patch.pov = povEl.value.trim();
+  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, { patch });
   state.bundle = r.bundle;
   setProseDirty(false);
   return true;
@@ -1029,6 +1135,7 @@ function renderOnboarding(b) {
     ? "Enter The Infinite Codex Workspace →"
     : `Enter Workspace (${lc.active_percent}% advisory basics) →`;
   renderChatInto("obChatFeed");
+  autoGrowAll(document.getElementById("viewOnboarding"));
 }
 
 function runLocalStyleCheck(text) {
@@ -1108,11 +1215,11 @@ function renderWorkspace(b) {
   document.getElementById("stageEditorialWrap").classList.toggle("hidden", st !== "editing");
   document.getElementById("stagePublishingWrap").classList.toggle("hidden", st !== "publishing");
 
-  // Outline Tree (Stages 1-4: pure Acts -> Scenes & Sequels; ZERO premature Chapter headers!)
+  // Outline Tree (Stages 1-4: pure Acts -> Scenes & Sequels + POV badges + POV switch breaks!)
   const sl = document.getElementById("sectionsList");
   const budgetByAct = Object.fromEntries((lc.act_budgets || []).map(ab => [ab.act, ab]));
   const acts = [...new Set((b.sections || []).map(s => s.act_title || "Act I"))];
-  let seq = 0;
+  let seq = 0, prevOutlineSec = null;
   sl.innerHTML = acts.map(act => {
     const aSecs = (b.sections || []).filter(s => (s.act_title || "Act I") === act);
     const ab = budgetByAct[act];
@@ -1120,11 +1227,19 @@ function renderWorkspace(b) {
     const metaTxt = ab ? `${ab.percent}% · ${actWc}/${ab.target_words}w` : `${aSecs.length} · ${actWc}w`;
     return `<div class="act-head"><span>${esc(act)}</span><span style="font-size:10.5px;opacity:.85;">${esc(metaTxt)}</span></div>` + aSecs.map(s => {
       seq += 1;
+      const povDiv = isPovSwitch(prevOutlineSec, s)
+        ? `<div class="outline-pov-break" title="POV switch: ${esc(prevOutlineSec.pov)} → ${esc(s.pov)}">• • •</div>` : "";
+      const chBadge = (s.chapter_title || "").trim() ? `<span class="pill accent" style="padding:1px 5px;font-size:9.5px;">Ch</span>` : "";
+      prevOutlineSec = s;
       const excluded = s.include_in_edition === 0 || s.include_in_edition === false;
       const noSeq = Boolean((s.swain || {}).no_sequel);
-      return `<div class="list-item ${s.id === state.activeSectionId ? "active" : ""}" data-sid="${esc(s.id)}">
-        <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>S${String(seq).padStart(2, "0")}</strong> ${esc(s.title)}</span>
-        <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">${excluded ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Note</span>` : ""}${noSeq ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Cut</span>` : ""}<span class="small muted">${s.word_count}w</span></span>
+      const povSub = (s.pov || "").trim();
+      return povDiv + `<div class="list-item ${s.id === state.activeSectionId ? "active" : ""}" data-sid="${esc(s.id)}">
+        <span style="min-width:0;overflow:hidden;">
+          <span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>S${String(seq).padStart(2, "0")}</strong> ${esc(s.title)}</span>
+          ${povSub ? `<span style="display:block;font-size:10.5px;color:#6d28d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">POV: ${esc(povSub)}</span>` : ""}
+        </span>
+        <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">${chBadge}${excluded ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Note</span>` : ""}${noSeq ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Cut</span>` : ""}<span class="small muted">${s.word_count}w</span></span>
       </div>`;
     }).join("");
   }).join("") || `<div class="small muted">No scenes yet. Click + Scene to start writing!</div>`;
@@ -1204,9 +1319,170 @@ function renderWorkspace(b) {
     </div>`;
   }).join("");
 
+  // Populate POV Character datalist from Story Bible characters + existing scene POVs
+  const povNames = [...new Set([
+    ...activeBible.filter(e => e.entry_type === "character").map(e => (e.name || "").trim()),
+    ...(b.sections || []).map(s => (s.pov || "").trim())
+  ].filter(Boolean))];
+  const povDl = document.getElementById("povCharList");
+  if (povDl) povDl.innerHTML = povNames.map(n => `<option value="${esc(n)}"></option>`).join("");
+
   const secs = b.sections || [];
   const activeIdx = secs.findIndex(s => s.id === state.activeSectionId);
   const activeSec = activeIdx >= 0 ? secs[activeIdx] : null;
+  document.getElementById("btnPlanModeDoc").classList.toggle("primary", state.planViewMode === "doc");
+  document.getElementById("btnPlanModeSingle").classList.toggle("primary", state.planViewMode !== "doc");
+  document.getElementById("btnDraftModeDoc").classList.toggle("primary", state.draftViewMode === "doc");
+  document.getElementById("btnDraftModeSingle").classList.toggle("primary", state.draftViewMode !== "doc");
+
+  const renderPlanStream = (subset, startIdx) => subset.map((s, k) => {
+    const gIdx = startIdx + k;
+    const prev = gIdx > 0 ? secs[gIdx - 1] : null;
+    const sw = s.swain || {};
+    const noSeq = Boolean(sw.no_sequel);
+    const chHere = (s.chapter_title || "").trim();
+    const actHead = (!prev || (prev.act_title || "Act I") !== (s.act_title || "Act I"))
+      ? `<div class="doc-act-bar"><span>${esc(s.act_title || "Act I")}</span></div>` : "";
+    const chHead = chHere ? `<div class="chapter-indicator">${esc(chHere)}</div>` : "";
+    const povDiv = chHere ? "" : povBreakHtml(prev, s, true);
+    const povTag = s.pov ? `<span class="pov-pill">POV: ${esc(s.pov)}</span>` : `<span class="pill">POV unset</span>`;
+    return actHead + chHead + povDiv + `<div class="doc-scene-card" data-doc-plan-sid="${esc(s.id)}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:15px;">S${String(gIdx + 1).padStart(2, "0")} · ${esc(s.title)}</strong>
+          ${povTag}
+          ${s.location ? `<span class="small muted">${esc(s.location)}</span>` : ""}
+          ${s.timeline_date ? `<span class="small muted">· ${esc(s.timeline_date)}</span>` : ""}
+        </div>
+        <span style="display:inline-flex;gap:6px;align-items:center;">
+          <button class="scene-marker-link" type="button" data-toggle-ch-start="${esc(s.id)}">${chHere ? "✕ Remove Chapter Break" : "+ Chapter Break Here"}</button>
+          <span class="small muted">${s.word_count}w</span>
+        </span>
+      </div>
+      ${s.beat_goal ? `<div class="small" style="margin-bottom:6px;">${esc(s.beat_goal)}</div>` : ""}
+      <div class="small muted" style="display:grid;gap:4px;">
+        <div><strong style="color:var(--accent);">Scene:</strong> Goal: ${esc(sw.goal || "—")} · Conflict: ${esc(sw.conflict || "—")} · Disaster: ${esc(sw.disaster || "—")}</div>
+        <div><strong style="color:#8a5a00;">Sequel:</strong> ${noSeq ? "<em>No Sequel (fast cut)</em>" : `Emotion: ${esc(sw.emotion || "—")} · Thought: ${esc(sw.thought || "—")} · Decision: ${esc(sw.decision || "—")}`}</div>
+      </div>
+    </div>`;
+  }).join("");
+
+  const renderNovelStream = (subset, startIdx) => {
+    if (!subset.length) return "";
+    const inner = subset.map((s, k) => {
+      const gIdx = startIdx + k;
+      const prev = gIdx > 0 ? secs[gIdx - 1] : null;
+      const nxt = gIdx + 1 < secs.length ? secs[gIdx + 1] : null;
+      const sw = s.swain || {};
+      const sp = sw.no_sequel ? "" : (sw.sequel_prose || "");
+      const chHere = (s.chapter_title || "").trim();
+      const chNext = nxt ? (nxt.chapter_title || "").trim() : "";
+      const hasSeqBreak = Boolean(sw.chapter_break_before_sequel);
+      const seqChName = (sw.sequel_chapter_title || "Next Chapter").trim();
+      const chHead = chHere
+        ? `<div class="chapter-indicator"><span>${esc(chHere)}</span><button class="scene-marker-link" type="button" data-toggle-ch-start="${esc(s.id)}" title="Remove optional chapter break">✕</button></div>` : "";
+      const povDiv = chHere ? "" : povBreakHtml(prev, s, true);
+      const povTag = s.pov ? `<span class="pov-pill">POV: ${esc(s.pov)}</span>` : `<span class="pill">POV unset</span>`;
+      const seqBreakHtml = sp ? (hasSeqBreak
+        ? `<div class="chapter-indicator"><span>${esc(seqChName)} <span class="small muted">(Cliffhanger Break)</span></span><button class="scene-marker-link" type="button" data-toggle-ch-seq="${esc(s.id)}">✕</button></div>`
+        : `<div class="novel-inline-bar"><button class="scene-marker-link" type="button" data-toggle-ch-seq="${esc(s.id)}">+ Chapter Break before Sequel</button></div>`) : "";
+      const endBreakBtn = nxt
+        ? `<button class="scene-marker-link" type="button" data-toggle-ch-start="${esc(nxt.id)}">${chNext ? "✕ End Chapter Break" : "+ Chapter Break at Scene End"}</button>` : "";
+      return chHead + povDiv + `<div class="scene-marker">
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+          <strong>S${String(gIdx + 1).padStart(2, "0")} · ${esc(s.title)}</strong>
+          ${povTag}
+          <span class="small muted">${esc(s.act_title || "")} · ${s.word_count}w</span>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button class="scene-marker-link" type="button" data-pull-card="${esc(s.id)}">Scene/Sequel Card</button>
+          <button class="scene-marker-link" type="button" data-doc-draft-sid="${esc(s.id)}">Edit Prose</button>
+          ${endBreakBtn}
+        </div>
+      </div>
+      <div class="novel-prose" data-doc-draft-sid="${esc(s.id)}">${esc(s.prose || "(Not yet drafted — click to write)")}</div>
+      ${seqBreakHtml}
+      ${sp ? `<div class="novel-sequel" data-doc-draft-sid="${esc(s.id)}">${esc(sp)}</div>` : ""}`;
+    }).join("");
+    return `<div class="novel-stream">${inner}</div>`;
+  };
+
+  const planBeforeEl = document.getElementById("planBeforeCards");
+  const planAfterEl = document.getElementById("planAfterCards");
+  const draftBeforeEl = document.getElementById("draftBeforeScenes");
+  const draftAfterEl = document.getElementById("draftAfterScenes");
+  if (activeSec && state.planViewMode === "doc") {
+    const preAct = activeIdx === 0 || (secs[activeIdx - 1].act_title || "Act I") !== (activeSec.act_title || "Act I")
+      ? `<div class="doc-act-bar"><span>${esc(activeSec.act_title || "Act I")}</span></div>` : "";
+    const activeCh = (activeSec.chapter_title || "").trim();
+    const preCh = activeCh ? `<div class="chapter-indicator">${esc(activeCh)}</div>` : "";
+    const preBreak = (!activeCh && activeIdx > 0) ? povBreakHtml(secs[activeIdx - 1], activeSec, true) : "";
+    planBeforeEl.innerHTML = renderPlanStream(secs.slice(0, activeIdx), 0) + preAct + preCh + preBreak;
+    planAfterEl.innerHTML = renderPlanStream(secs.slice(activeIdx + 1), activeIdx + 1);
+  } else {
+    planBeforeEl.innerHTML = ""; planAfterEl.innerHTML = "";
+  }
+  if (activeSec && state.draftViewMode === "doc") {
+    const activeCh = (activeSec.chapter_title || "").trim();
+    const preCh = activeCh
+      ? `<div class="chapter-indicator"><span>${esc(activeCh)}</span><button class="scene-marker-link" type="button" data-toggle-ch-start="${esc(activeSec.id)}">✕</button></div>` : "";
+    const preBreak = (!activeCh && activeIdx > 0) ? povBreakHtml(secs[activeIdx - 1], activeSec, true) : "";
+    draftBeforeEl.innerHTML = renderNovelStream(secs.slice(0, activeIdx), 0) + preCh + preBreak;
+    draftAfterEl.innerHTML = renderNovelStream(secs.slice(activeIdx + 1), activeIdx + 1);
+  } else {
+    draftBeforeEl.innerHTML = ""; draftAfterEl.innerHTML = "";
+  }
+  document.querySelectorAll("[data-doc-plan-sid], [data-doc-draft-sid]").forEach(el => {
+    el.addEventListener("click", async e => {
+      if (e.target.closest("button[data-toggle-ch-start], button[data-toggle-ch-seq], button[data-pull-card]")) return;
+      await flushDirtyEdits();
+      state.activeSectionId = el.dataset.docPlanSid || el.dataset.docDraftSid;
+      renderWorkspace(state.bundle);
+    });
+  });
+  document.querySelectorAll("[data-pull-card]").forEach(btn => {
+    btn.addEventListener("click", async e => {
+      e.stopPropagation();
+      await flushDirtyEdits();
+      openSceneCardModal(btn.dataset.pullCard);
+    });
+  });
+  document.querySelectorAll("[data-toggle-ch-start]").forEach(btn => {
+    btn.addEventListener("click", async e => {
+      e.stopPropagation();
+      await flushDirtyEdits();
+      const tIdx = secs.findIndex(x => x.id === btn.dataset.toggleChStart);
+      const target = tIdx >= 0 ? secs[tIdx] : null;
+      if (!target) return;
+      const curCh = (target.chapter_title || "").trim();
+      const nextTitle = curCh ? "" : (tIdx === 0 ? "Chapter 1" : computeNextChapterTitle(secs, target.id));
+      const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(target.id)}`, { patch: { chapter_title: nextTitle } });
+      state.bundle = r.bundle; renderWorkspace(state.bundle);
+    });
+  });
+  document.querySelectorAll("[data-toggle-ch-seq]").forEach(btn => {
+    btn.addEventListener("click", async e => {
+      e.stopPropagation();
+      await flushDirtyEdits();
+      const target = secs.find(x => x.id === btn.dataset.toggleChSeq);
+      if (!target) return;
+      const sw = target.swain || {};
+      const enabling = !sw.chapter_break_before_sequel;
+      const tCh = (target.chapter_title || "").trim();
+      const existingSeqCh = (sw.sequel_chapter_title || "").trim();
+      const seqTitle = (existingSeqCh && existingSeqCh.toLowerCase() !== tCh.toLowerCase())
+        ? existingSeqCh
+        : computeNextChapterTitle(secs, target.id, tCh);
+      const nextSw = {
+        ...sw,
+        chapter_break_before_sequel: enabling,
+        sequel_chapter_title: enabling ? seqTitle : ""
+      };
+      const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(target.id)}`, { patch: { swain: nextSw } });
+      state.bundle = r.bundle; renderWorkspace(state.bundle);
+    });
+  });
+
   if (activeSec) {
     const sw = activeSec.swain || {};
     const noSeq = Boolean(sw.no_sequel);
@@ -1217,6 +1493,9 @@ function renderWorkspace(b) {
     const causalEl = document.getElementById("swCausalBanner");
     if (prevSec && prevDec && (!activeSec.pov || !prevSec.pov || prevSec.pov.toLowerCase() === activeSec.pov.toLowerCase())) {
       causalEl.textContent = `← Causal link from S${String(activeIdx).padStart(2, "0")} (${prevSec.title}): "${prevDec}"`;
+      causalEl.classList.remove("hidden");
+    } else if (prevSec && isPovSwitch(prevSec, activeSec)) {
+      causalEl.textContent = `• • • POV switches from ${prevSec.pov} → ${activeSec.pov} (scene break inserted automatically)`;
       causalEl.classList.remove("hidden");
     } else {
       causalEl.classList.add("hidden");
@@ -1237,29 +1516,38 @@ function renderWorkspace(b) {
     document.getElementById("swDate").value = activeSec.timeline_date || "";
     const inc = activeSec.include_in_edition !== 0 && activeSec.include_in_edition !== false;
     document.getElementById("swIncludeEdition").checked = inc;
-    document.getElementById("swEditionHint").textContent = inc ? "Included in compiled manuscript · Chapters assigned in Stage 5 Editorial" : "Planning note only — excluded from EPUB / Print";
+    document.getElementById("swEditionHint").textContent = inc ? "Included in compiled manuscript · Chapters optional inline or in Stage 5 Editorial" : "Planning note only — excluded from EPUB / Print";
     setSwainDirty(false);
 
-    // Drafting pane (Action prose + optional Sequel prose + Zero-Cost Entity Auto-Linking!)
+    // Drafting pane (Action prose + optional Sequel prose + Prominent POV + Quick Card Pull-Up + Entity Auto-Linking!)
     document.getElementById("secTitle").value = activeSec.title || "";
+    const secPovEl = document.getElementById("secPov");
+    if (secPovEl) secPovEl.value = activeSec.pov || "";
     document.getElementById("secProse").value = activeSec.prose || "";
     document.getElementById("secSequelProse").value = sw.sequel_prose || "";
+    const seqBreakEl = document.getElementById("secChapBreakBeforeSeq");
+    if (seqBreakEl) seqBreakEl.checked = Boolean(sw.chapter_break_before_sequel);
     document.getElementById("secSequelWrap").classList.toggle("hidden", noSeq);
     setProseDirty(false);
     document.getElementById("secWords").textContent = `${activeSec.word_count} words`;
     const pin = document.getElementById("pinnedSwainSummary");
     pin.className = "swain-box";
     const seqLine = noSeq ? " · <em>No Sequel (fast cut)</em>" : ` · <strong>Sequel:</strong> ${esc(sw.emotion || "—")} → ${esc(sw.decision || "—")}`;
-    pin.innerHTML = `<strong>Pinned Swain Card (${esc(activeSec.pov || "POV unset")} · ${esc(activeSec.location || "Locale unset")}):</strong> Goal: ${esc(sw.goal || activeSec.beat_goal || "—")} · Conflict: ${esc(sw.conflict || "—")} · Disaster: ${esc(sw.disaster || "—")}${seqLine}`;
+    pin.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+      <div><strong>Scene Plan (${esc(activeSec.pov || "POV unset")} · ${esc(activeSec.location || "Locale unset")}):</strong> Goal: ${esc(sw.goal || activeSec.beat_goal || "—")} · Conflict: ${esc(sw.conflict || "—")} · Disaster: ${esc(sw.disaster || "—")}${seqLine}</div>
+      <button id="btnPullActiveCard" class="scene-marker-link" type="button" style="flex-shrink:0;">Edit Card</button>
+    </div>`;
+    const pullAct = document.getElementById("btnPullActiveCard");
+    if (pullAct) pullAct.addEventListener("click", async () => { await flushDirtyEdits(); openSceneCardModal(activeSec.id); });
     renderEntityLinksBar(activeBible, `${activeSec.prose || ""}\n${noSeq ? "" : (sw.sequel_prose || "")}`);
   }
 
   // Stage 4 Revising (Diagnostics + Reverse Outline Table + Continuous Read-Through) & Stage 5 Editorial (Chapter Breaks + Galley)
   const diags = b.diagnostics || [];
-  document.getElementById("diagList").innerHTML = diags.map(d => `<div class="diag ${esc(d.severity)}">${esc(d.message)}</div>`).join("") || `<div class="diag ok">✓ Zero continuity, Swain, timeline, or anachronism warnings!</div>`;
+  document.getElementById("diagList").innerHTML = diags.map(d => `<div class="diag ${esc(d.severity)}">${esc(d.message)}</div>`).join("") || `<div class="diag ok">✓ Zero continuity, timeline, or anachronism warnings!</div>`;
   const totalWords = Math.max(1, secs.reduce((a, x) => a + (x.word_count || 0), 0));
   let cumW = 0;
-  document.getElementById("revOutlineWrap").innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12.5px;"><thead><tr style="text-align:left;border-bottom:1px solid var(--border);"><th>#</th><th>Act</th><th>Scene</th><th>POV</th><th>Date</th><th>Words</th><th>%</th><th>Swain</th></tr></thead><tbody>` + secs.map((s, i) => {
+  document.getElementById("revOutlineWrap").innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12.5px;"><thead><tr style="text-align:left;border-bottom:1px solid var(--border);"><th>#</th><th>Act</th><th>Scene</th><th>POV</th><th>Date</th><th>Words</th><th>%</th><th>Beats</th></tr></thead><tbody>` + secs.map((s, i) => {
     cumW += (s.word_count || 0);
     const pct = Math.round((cumW / totalWords) * 100);
     const sw = s.swain || {};
@@ -1271,9 +1559,13 @@ function renderWorkspace(b) {
     apiMut("PATCH", `/api/vault/works/${encodeURIComponent(w.id)}`, { patch: { phase: "drafting" } }).then(r => { state.bundle = r.bundle; renderActiveView(); });
   }));
   document.getElementById("revReadWrap").innerHTML = secs.map((s, i) => {
+    const prev = i > 0 ? secs[i - 1] : null;
     const sw = s.swain || {};
     const sp = sw.no_sequel ? "" : (sw.sequel_prose || "");
-    return `<h4 style="margin:12px 0 4px;">S${String(i + 1).padStart(2, "0")} · ${esc(s.title)} <span class="small muted">(${esc(s.act_title || "")})</span></h4><p>${esc(s.prose || "(Not yet drafted)").replace(/\n/g, "<br/>")}</p>${sp ? `<p style="border-left:3px solid #d4a359;padding-left:10px;">${esc(sp).replace(/\n/g, "<br/>")}</p>` : ""}`;
+    const chHere = (s.chapter_title || "").trim();
+    const chHtml = chHere ? `<div class="chapter-indicator">${esc(chHere)}</div>` : "";
+    const povTag = s.pov ? `<span class="pov-pill" style="margin-left:6px;">POV: ${esc(s.pov)}</span>` : "";
+    return chHtml + (chHere ? "" : povBreakHtml(prev, s, true)) + `<h4 style="margin:12px 0 4px;">S${String(i + 1).padStart(2, "0")} · ${esc(s.title)} <span class="small muted">(${esc(s.act_title || "")})</span>${povTag}</h4><p>${esc(s.prose || "(Not yet drafted)").replace(/\n/g, "<br/>")}</p>${sp ? `<p style="border-left:3px solid #d4a359;padding-left:10px;">${esc(sp).replace(/\n/g, "<br/>")}</p>` : ""}`;
   }).join("");
 
   const allProse = secs.map(s => { const sw = s.swain || {}; return `${s.prose || ""}\n${sw.no_sequel ? "" : (sw.sequel_prose || "")}`; }).join("\n");
@@ -1281,22 +1573,30 @@ function renderWorkspace(b) {
   document.getElementById("styleList").innerHTML = stHtml;
   document.getElementById("edStyleList").innerHTML = stHtml;
 
-  // Stage 5 Editorial Chapter Breaks Editor + Chapter-Grouped Galley
+  // Stage 5 Editorial Chapter Breaks Editor + Chapter-Grouped Galley (with automatic • • • POV/scene breaks!)
   document.getElementById("edChapterList").innerHTML = secs.map((s, i) => {
     const sw = s.swain || {};
     const hasSeq = Boolean((sw.sequel_prose || "").trim()) && !sw.no_sequel;
+    const povMini = s.pov ? `<span class="pov-pill">${esc(s.pov)}</span>` : "";
     return `<div data-ch-row="${esc(s.id)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--surface-2);">
-      <span style="min-width:190px;font-size:13px;"><strong>S${String(i + 1).padStart(2, "0")}</strong> ${esc(s.title)} <span class="small muted">(${s.word_count}w)</span></span>
+      <span style="min-width:190px;font-size:13px;"><strong>S${String(i + 1).padStart(2, "0")}</strong> ${esc(s.title)} ${povMini} <span class="small muted">(${s.word_count}w)</span></span>
       <input data-ch-name="${esc(s.id)}" value="${esc(s.chapter_title || `Chapter ${i + 1}`)}" placeholder="Chapter 1" style="width:150px;padding:4px 8px;font-size:12.5px;" />
       ${hasSeq ? `<label class="edition-toggle" style="font-size:12px;"><input type="checkbox" data-ch-split="${esc(s.id)}" ${sw.chapter_break_before_sequel ? "checked" : ""} /><span>Cliffhanger split before Sequel →</span></label><input data-ch-seq-name="${esc(s.id)}" value="${esc(sw.sequel_chapter_title || `Chapter ${i + 2}`)}" placeholder="Next Chapter" style="width:140px;padding:4px 8px;font-size:12.5px;" />` : `<span class="small muted">Single unit</span>`}
     </div>`;
   }).join("") || `<div class="small muted">No scenes yet.</div>`;
 
   const galleyHtml = [];
-  let lastCh = "";
+  let lastCh = "", prevGalSec = null;
   secs.forEach(s => {
-    const ch = (s.chapter_title || "Chapter 1").trim();
-    if (ch !== lastCh) { galleyHtml.push(`<h3 style="margin:14px 0 6px;border-bottom:1px solid var(--border);">${esc(ch)}</h3>`); lastCh = ch; }
+    const ch = (s.chapter_title || (lastCh || "Chapter 1")).trim();
+    if (ch !== lastCh) {
+      galleyHtml.push(`<h3 style="margin:14px 0 6px;border-bottom:1px solid var(--border);">${esc(ch)}</h3>`);
+      lastCh = ch;
+    } else if (prevGalSec) {
+      galleyHtml.push(isPovSwitch(prevGalSec, s)
+        ? `<div class="pov-break">• • •<small>POV: ${esc(prevGalSec.pov)} → ${esc(s.pov)}</small></div>`
+        : `<div class="pov-break">• • •</div>`);
+    }
     galleyHtml.push(`<p>${esc(s.prose || "(Not yet drafted)").replace(/\n/g, "<br/>")}</p>`);
     const sw = s.swain || {};
     if (sw.sequel_prose && !sw.no_sequel) {
@@ -1307,6 +1607,7 @@ function renderWorkspace(b) {
       }
       galleyHtml.push(`<p>${esc(sw.sequel_prose).replace(/\n/g, "<br/>")}</p>`);
     }
+    prevGalSec = s;
   });
   document.getElementById("edGalley").innerHTML = galleyHtml.join("");
 
@@ -1325,6 +1626,80 @@ function renderWorkspace(b) {
   document.getElementById("pBlurb").value = w.blurb || "";
   renderChatInto("chatFeed");
   syncUiState();
+  autoGrowAll(document.getElementById("viewStudioShell"));
+}
+
+function openSceneCardModal(sectionId) {
+  const sec = ((state.bundle && state.bundle.sections) || []).find(s => s.id === sectionId);
+  if (!sec) return;
+  const sw = sec.swain || {};
+  showModal(`
+    <h3>Scene &amp; Sequel Card: ${esc(sec.title)}</h3>
+    <div class="field-grid">
+      <div class="field"><label>Scene Title</label><input id="mcTitle" value="${esc(sec.title || "")}" /></div>
+      <div class="field"><label>POV Character</label><input id="mcPov" list="povCharList" value="${esc(sec.pov || "")}" placeholder="e.g. Arthur Vance" /></div>
+      <div class="field"><label>Act</label><input id="mcAct" value="${esc(sec.act_title || "")}" /></div>
+    </div>
+    <div class="field-grid">
+      <div class="field"><label>Locale</label><input id="mcLoc" value="${esc(sec.location || "")}" /></div>
+      <div class="field"><label>Timeline Date</label><input id="mcDate" value="${esc(sec.timeline_date || "")}" /></div>
+      <div class="field"><label>Optional Chapter Break Here</label><input id="mcCh" value="${esc(sec.chapter_title || "")}" placeholder="Leave blank for no break" /></div>
+    </div>
+    <div class="swain-box" style="margin-top:6px;">
+      <div class="small" style="font-weight:700;color:var(--accent);margin-bottom:4px;">SCENE (Action)</div>
+      <div class="field" style="margin-bottom:6px;"><label>Goal</label><textarea id="mcGoal" class="auto-grow" rows="2">${esc(sw.goal || "")}</textarea></div>
+      <div class="field" style="margin-bottom:6px;"><label>Conflict</label><textarea id="mcConflict" class="auto-grow" rows="2">${esc(sw.conflict || "")}</textarea></div>
+      <div class="field"><label>Disaster / Turn</label><textarea id="mcDisaster" class="auto-grow" rows="2">${esc(sw.disaster || "")}</textarea></div>
+    </div>
+    <div class="swain-box sequel-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:6px;flex-wrap:wrap;">
+        <span class="small" style="font-weight:700;color:#8a5a00;">SEQUEL (Reaction → Decision)</span>
+        <label class="edition-toggle" style="font-size:11.5px;"><input id="mcNoSeq" type="checkbox" ${sw.no_sequel ? "checked" : ""} /><span>No Sequel</span></label>
+      </div>
+      <div class="field" style="margin-bottom:6px;"><label>Emotion</label><textarea id="mcEmotion" class="auto-grow" rows="2">${esc(sw.emotion || "")}</textarea></div>
+      <div class="field" style="margin-bottom:6px;"><label>Thought</label><textarea id="mcThought" class="auto-grow" rows="2">${esc(sw.thought || "")}</textarea></div>
+      <div class="field" style="margin-bottom:6px;"><label>Decision</label><textarea id="mcDecision" class="auto-grow" rows="2">${esc(sw.decision || "")}</textarea></div>
+      <label class="edition-toggle" style="font-size:11.5px;"><input id="mcSeqBreak" type="checkbox" ${sw.chapter_break_before_sequel ? "checked" : ""} /><span>Optional chapter break before Sequel (cliffhanger)</span></label>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button id="mcSave" class="primary" type="button">Save Card</button>
+    </div>`);
+  const modalRoot = document.getElementById("modalBody");
+  autoGrowAll(modalRoot);
+  if (modalRoot && typeof modalRoot.querySelectorAll === "function") {
+    modalRoot.querySelectorAll("textarea.auto-grow").forEach(el => el.addEventListener("input", () => autoGrow(el)));
+  }
+  document.getElementById("mcSave").addEventListener("click", async () => {
+    const seqBreak = document.getElementById("mcSeqBreak").checked;
+    const newCh = document.getElementById("mcCh").value.trim();
+    const existingSeqCh = (sw.sequel_chapter_title || "").trim();
+    const seqChTitle = (existingSeqCh && existingSeqCh.toLowerCase() !== newCh.toLowerCase())
+      ? existingSeqCh
+      : computeNextChapterTitle((state.bundle && state.bundle.sections) || [], sec.id, newCh);
+    const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(sec.id)}`, {
+      patch: {
+        title: document.getElementById("mcTitle").value.trim() || sec.title,
+        pov: document.getElementById("mcPov").value.trim(),
+        act_title: document.getElementById("mcAct").value.trim(),
+        location: document.getElementById("mcLoc").value.trim(),
+        timeline_date: document.getElementById("mcDate").value.trim(),
+        chapter_title: newCh,
+        swain: {
+          ...sw,
+          no_sequel: document.getElementById("mcNoSeq").checked,
+          goal: document.getElementById("mcGoal").value,
+          conflict: document.getElementById("mcConflict").value,
+          disaster: document.getElementById("mcDisaster").value,
+          emotion: document.getElementById("mcEmotion").value,
+          thought: document.getElementById("mcThought").value,
+          decision: document.getElementById("mcDecision").value,
+          chapter_break_before_sequel: seqBreak,
+          sequel_chapter_title: seqBreak ? seqChTitle : ""
+        }
+      }
+    });
+    state.bundle = r.bundle; closeModal(); renderWorkspace(state.bundle);
+  });
 }
 
 async function sendCoachMessage(rawText, feedId) {
@@ -1698,8 +2073,15 @@ document.getElementById("btnToggleBible").addEventListener("click", async () => 
 document.getElementById("btnCloseBible").addEventListener("click", () => { state.showBible = false; renderWorkspace(state.bundle); });
 
 document.getElementById("secTitle").addEventListener("input", () => setProseDirty(true));
-document.getElementById("secProse").addEventListener("input", () => setProseDirty(true));
-document.getElementById("secSequelProse").addEventListener("input", () => setProseDirty(true));
+document.getElementById("secPov").addEventListener("input", () => setProseDirty(true));
+document.getElementById("secChapBreakBeforeSeq").addEventListener("change", () => setProseDirty(true));
+document.getElementById("secProse").addEventListener("input", e => { setProseDirty(true); autoGrow(e.target); });
+document.getElementById("secSequelProse").addEventListener("input", e => { setProseDirty(true); autoGrow(e.target); });
+document.querySelectorAll("textarea.auto-grow").forEach(el => el.addEventListener("input", () => autoGrow(el)));
+document.getElementById("btnPlanModeDoc").addEventListener("click", async () => { await flushDirtyEdits(); state.planViewMode = "doc"; renderWorkspace(state.bundle); });
+document.getElementById("btnPlanModeSingle").addEventListener("click", async () => { await flushDirtyEdits(); state.planViewMode = "single"; renderWorkspace(state.bundle); });
+document.getElementById("btnDraftModeDoc").addEventListener("click", async () => { await flushDirtyEdits(); state.draftViewMode = "doc"; renderWorkspace(state.bundle); });
+document.getElementById("btnDraftModeSingle").addEventListener("click", async () => { await flushDirtyEdits(); state.draftViewMode = "single"; renderWorkspace(state.bundle); });
 document.getElementById("btnSaveSec").addEventListener("click", async () => {
   if (await flushDirtyProse(true)) renderActiveView();
 });
