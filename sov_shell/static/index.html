@@ -714,6 +714,28 @@ function isPovSwitch(prevSec, curSec) {
   return Boolean(p1 && p2 && p1.toLowerCase() !== p2.toLowerCase());
 }
 
+function computeNextChapterTitle(secs, afterSecId = "", avoidTitle = "") {
+  const list = secs || [];
+  let maxNum = 1;
+  let breaks = 1;
+  list.forEach((x, idx) => {
+    const t = (x.chapter_title || "").trim();
+    const m = t.match(/\b(\d+)\b/);
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    if (idx > 0 && t) breaks += 1;
+    if ((x.swain || {}).chapter_break_before_sequel) {
+      breaks += 1;
+      const sm = ((x.swain || {}).sequel_chapter_title || "").match(/\b(\d+)\b/);
+      if (sm) maxNum = Math.max(maxNum, parseInt(sm[1], 10));
+    }
+  });
+  let cand = `Chapter ${Math.max(maxNum, breaks) + 1}`;
+  if (avoidTitle && cand.toLowerCase() === avoidTitle.trim().toLowerCase()) {
+    cand = `Chapter ${Math.max(maxNum, breaks) + 2}`;
+  }
+  return cand;
+}
+
 function povBreakHtml(prevSec, curSec, showLabel = true) {
   if (!isPovSwitch(prevSec, curSec)) return "";
   const p1 = (prevSec.pov || "").trim();
@@ -770,10 +792,15 @@ async function flushDirtyProse(force = false) {
   const curSec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
   const seqBreakEl = document.getElementById("secChapBreakBeforeSeq");
   const prevSw = (curSec && curSec.swain) || {};
+  const curCh = ((curSec && curSec.chapter_title) || "").trim();
+  const prevSeqTitle = (prevSw.sequel_chapter_title || "").trim();
+  const seqBreakTitle = (prevSeqTitle && prevSeqTitle.toLowerCase() !== curCh.toLowerCase())
+    ? prevSeqTitle
+    : computeNextChapterTitle(state.bundle.sections || [], state.activeSectionId, curCh);
   const seqBreakPatch = seqBreakEl
     ? {
         chapter_break_before_sequel: Boolean(seqBreakEl.checked),
-        sequel_chapter_title: seqBreakEl.checked ? (prevSw.sequel_chapter_title || "Chapter 2") : ""
+        sequel_chapter_title: seqBreakEl.checked ? seqBreakTitle : ""
       }
     : {};
   const nextSwain = { ...prevSw, sequel_prose: seqEl ? seqEl.value : "", ...seqBreakPatch };
@@ -1308,16 +1335,6 @@ function renderWorkspace(b) {
   document.getElementById("btnDraftModeDoc").classList.toggle("primary", state.draftViewMode === "doc");
   document.getElementById("btnDraftModeSingle").classList.toggle("primary", state.draftViewMode !== "doc");
 
-  const nextChapterNum = (forIdx = 1) => {
-    if (forIdx === 0) return 1;
-    let n = 1;
-    secs.forEach((x, idx) => {
-      if (idx > 0 && (x.chapter_title || "").trim()) n += 1;
-      if ((x.swain || {}).chapter_break_before_sequel) n += 1;
-    });
-    return n + 1;
-  };
-
   const renderPlanStream = (subset, startIdx) => subset.map((s, k) => {
     const gIdx = startIdx + k;
     const prev = gIdx > 0 ? secs[gIdx - 1] : null;
@@ -1438,7 +1455,7 @@ function renderWorkspace(b) {
       const target = tIdx >= 0 ? secs[tIdx] : null;
       if (!target) return;
       const curCh = (target.chapter_title || "").trim();
-      const nextTitle = curCh ? "" : `Chapter ${nextChapterNum(tIdx)}`;
+      const nextTitle = curCh ? "" : (tIdx === 0 ? "Chapter 1" : computeNextChapterTitle(secs, target.id));
       const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(target.id)}`, { patch: { chapter_title: nextTitle } });
       state.bundle = r.bundle; renderWorkspace(state.bundle);
     });
@@ -1451,10 +1468,15 @@ function renderWorkspace(b) {
       if (!target) return;
       const sw = target.swain || {};
       const enabling = !sw.chapter_break_before_sequel;
+      const tCh = (target.chapter_title || "").trim();
+      const existingSeqCh = (sw.sequel_chapter_title || "").trim();
+      const seqTitle = (existingSeqCh && existingSeqCh.toLowerCase() !== tCh.toLowerCase())
+        ? existingSeqCh
+        : computeNextChapterTitle(secs, target.id, tCh);
       const nextSw = {
         ...sw,
         chapter_break_before_sequel: enabling,
-        sequel_chapter_title: enabling ? (sw.sequel_chapter_title || `Chapter ${nextChapterNum()}`) : ""
+        sequel_chapter_title: enabling ? seqTitle : ""
       };
       const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(target.id)}`, { patch: { swain: nextSw } });
       state.bundle = r.bundle; renderWorkspace(state.bundle);
@@ -1642,10 +1664,18 @@ function openSceneCardModal(sectionId) {
     <div style="display:flex;gap:8px;justify-content:flex-end;">
       <button id="mcSave" class="primary" type="button">Save Card</button>
     </div>`);
-  autoGrowAll(document.getElementById("modalContent"));
-  document.getElementById("modalContent").querySelectorAll("textarea.auto-grow").forEach(el => el.addEventListener("input", () => autoGrow(el)));
+  const modalRoot = document.getElementById("modalBody");
+  autoGrowAll(modalRoot);
+  if (modalRoot && typeof modalRoot.querySelectorAll === "function") {
+    modalRoot.querySelectorAll("textarea.auto-grow").forEach(el => el.addEventListener("input", () => autoGrow(el)));
+  }
   document.getElementById("mcSave").addEventListener("click", async () => {
     const seqBreak = document.getElementById("mcSeqBreak").checked;
+    const newCh = document.getElementById("mcCh").value.trim();
+    const existingSeqCh = (sw.sequel_chapter_title || "").trim();
+    const seqChTitle = (existingSeqCh && existingSeqCh.toLowerCase() !== newCh.toLowerCase())
+      ? existingSeqCh
+      : computeNextChapterTitle((state.bundle && state.bundle.sections) || [], sec.id, newCh);
     const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(sec.id)}`, {
       patch: {
         title: document.getElementById("mcTitle").value.trim() || sec.title,
@@ -1653,7 +1683,7 @@ function openSceneCardModal(sectionId) {
         act_title: document.getElementById("mcAct").value.trim(),
         location: document.getElementById("mcLoc").value.trim(),
         timeline_date: document.getElementById("mcDate").value.trim(),
-        chapter_title: document.getElementById("mcCh").value.trim(),
+        chapter_title: newCh,
         swain: {
           ...sw,
           no_sequel: document.getElementById("mcNoSeq").checked,
@@ -1664,7 +1694,7 @@ function openSceneCardModal(sectionId) {
           thought: document.getElementById("mcThought").value,
           decision: document.getElementById("mcDecision").value,
           chapter_break_before_sequel: seqBreak,
-          sequel_chapter_title: seqBreak ? (sw.sequel_chapter_title || "Next Chapter") : ""
+          sequel_chapter_title: seqBreak ? seqChTitle : ""
         }
       }
     });
@@ -2048,10 +2078,10 @@ document.getElementById("secChapBreakBeforeSeq").addEventListener("change", () =
 document.getElementById("secProse").addEventListener("input", e => { setProseDirty(true); autoGrow(e.target); });
 document.getElementById("secSequelProse").addEventListener("input", e => { setProseDirty(true); autoGrow(e.target); });
 document.querySelectorAll("textarea.auto-grow").forEach(el => el.addEventListener("input", () => autoGrow(el)));
-document.getElementById("btnPlanModeDoc").addEventListener("click", () => { state.planViewMode = "doc"; renderWorkspace(state.bundle); });
-document.getElementById("btnPlanModeSingle").addEventListener("click", () => { state.planViewMode = "single"; renderWorkspace(state.bundle); });
-document.getElementById("btnDraftModeDoc").addEventListener("click", () => { state.draftViewMode = "doc"; renderWorkspace(state.bundle); });
-document.getElementById("btnDraftModeSingle").addEventListener("click", () => { state.draftViewMode = "single"; renderWorkspace(state.bundle); });
+document.getElementById("btnPlanModeDoc").addEventListener("click", async () => { await flushDirtyEdits(); state.planViewMode = "doc"; renderWorkspace(state.bundle); });
+document.getElementById("btnPlanModeSingle").addEventListener("click", async () => { await flushDirtyEdits(); state.planViewMode = "single"; renderWorkspace(state.bundle); });
+document.getElementById("btnDraftModeDoc").addEventListener("click", async () => { await flushDirtyEdits(); state.draftViewMode = "doc"; renderWorkspace(state.bundle); });
+document.getElementById("btnDraftModeSingle").addEventListener("click", async () => { await flushDirtyEdits(); state.draftViewMode = "single"; renderWorkspace(state.bundle); });
 document.getElementById("btnSaveSec").addEventListener("click", async () => {
   if (await flushDirtyProse(true)) renderActiveView();
 });
