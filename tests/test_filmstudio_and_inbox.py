@@ -287,19 +287,21 @@ def test_agent_inbox_proxy_unconfigured_and_live_http(
             return
 
         def do_POST(self) -> None:
+            assert self.path == "/v1/rpc"
             raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
             body = json.loads(raw.decode("utf-8"))
+            assert body["schema_version"] == 1
             recorded.append({"auth": self.headers.get("Authorization"), "body": body})
-            op = body["operation"]
+            op, params = body["op"], body["args"]
             if op == "post_handoff":
-                item = {"id": "hnd_1", "sender_id": "neon", "status": "open", **body["params"]}
+                item = {"id": "hnd_1", "sender_id": "neon", "status": "open", **params}
                 handoffs.append(item)
                 resp = {"ok": True, "result": item}
             elif op == "list_handoffs":
                 resp = {"ok": True, "result": handoffs}
             elif op == "reply_handoff":
-                handoffs[0]["reply_text"] = body["params"]["reply_text"]
-                handoffs[0]["status"] = body["params"]["status"]
+                handoffs[0]["reply_text"] = params["reply_text"]
+                handoffs[0]["status"] = params["status"]
                 resp = {"ok": True, "result": handoffs[0]}
             else:
                 resp = {"ok": False, "error": "unknown"}

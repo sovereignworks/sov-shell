@@ -154,8 +154,8 @@ def _agile_action(operation: str, params: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "configured": False, "result": []}
     base = _validated_agile_url(os.environ.get("SOV_AGILE_URL") or "http://127.0.0.1:18780")
     req = urllib.request.Request(
-        f"{base}/v1/action",
-        data=json.dumps({"operation": operation, "params": params}).encode("utf-8"),
+        f"{base}/v1/rpc",
+        data=json.dumps({"schema_version": 1, "op": operation, "args": params}).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
         method="POST",
     )
