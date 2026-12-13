@@ -196,6 +196,8 @@
     <span id="draftPill" class="pill dark hidden">Draft 1</span>
   </div>
   <div class="top-right">
+    <button id="btnOpenFilmStudio" type="button" title="FilmStudio visual production & Bombadil worker queue">FilmStudio</button>
+    <button id="btnOpenInbox" type="button" title="Shared Agent Handoff Inbox (Neon / Helm / FilmStudio)">Agent Inbox</button>
     <span id="liveSyncPill" class="pill" title="Live synchronization with external MCP/CLI agents">○ Syncing</span>
     <button id="btnUndo" type="button" title="Undo last change">↶ Undo</button>
     <button id="btnRedo" type="button" title="Redo">↷</button>
@@ -234,6 +236,102 @@
       <button id="btnOpenApps" type="button" style="padding:4px 10px;font-size:12px;">Installed Apps</button>
     </div>
   </div>
+</section>
+
+<!-- FILMSTUDIO SOV-APP VIEW -->
+<section id="viewFilmStudio" class="onboard-wrap hidden">
+  <div class="onboard-hero">
+    <div>
+      <span class="pill purple" style="margin-bottom:4px;">SOV-APP · FilmStudio v0</span>
+      <h1 id="filmHeading">FilmStudio — Creative Director &amp; Local Worker Queue</h1>
+      <div class="small muted">Plan shots with Astra, link to Shared World canon, and dispatch allowlisted jobs to your pull-only Bombadil RTX 4090 worker (raw assets stay 100% local).</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select id="filmProjectSelect" style="width:auto;min-width:190px;"></select>
+      <button id="btnNewFilmProject" class="primary" type="button">+ New Film Project</button>
+      <button id="btnFilmBackHome" type="button">← Home</button>
+    </div>
+  </div>
+  <div id="filmEmptyNotice" class="card">
+    <strong>No FilmStudio project selected.</strong> Click <em>+ New Film Project</em> to create a trailer, flyover, or animated sequence linked to a Shared World.
+  </div>
+  <div id="filmBody" class="onboard-grid hidden">
+    <div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div>
+            <h3 id="filmProjTitle" style="margin:0;font-family:Georgia,serif;"></h3>
+            <div id="filmProjMeta" class="small muted"></div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button id="btnFilmSelfTest" class="soft" type="button">Queue GLB Self-Test</button>
+            <button id="btnFilmRefresh" type="button">Refresh</button>
+          </div>
+        </div>
+        <div class="field-grid" style="grid-template-columns:2fr 1fr 1fr 1.2fr auto;align-items:end;">
+          <div class="field"><label for="filmShotTitle">Shot Title</label><input id="filmShotTitle" placeholder="Establishing flyover of harbor" /></div>
+          <div class="field"><label for="filmShotMove">Camera Move</label><input id="filmShotMove" value="flyover" /></div>
+          <div class="field"><label for="filmShotDur">Seconds</label><input id="filmShotDur" type="number" step="0.5" min="0.5" value="8" /></div>
+          <div class="field"><label for="filmShotAsset">Local Asset Ref (.glb)</label><input id="filmShotAsset" placeholder="scenes/harbor.glb" /></div>
+          <button id="btnAddFilmShot" class="primary" type="button">+ Add Shot</button>
+        </div>
+        <div id="filmShotsList"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong>Bombadil Pull-Only Worker Queue</strong>
+          <span class="small muted">Worker polls <code>/api/film/worker/claim</code> · zero inbound ports</span>
+        </div>
+        <div id="filmJobsList" class="small"></div>
+      </div>
+    </div>
+    <div class="onboard-chat-card">
+      <div class="rail-head">
+        <strong>Creative Director</strong>
+        <span id="filmDirectorModel" class="pill accent">gpt-6.3-astra</span>
+      </div>
+      <div id="filmDirectorFeed" class="chat-feed"></div>
+      <div class="rail-input">
+        <input id="filmDirectorInput" placeholder="Ask Astra to design shots, check GLB assets, or brief Neon..." />
+        <button id="btnFilmDirectorSend" class="primary" type="button">Ask</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SHARED AGENT HANDOFF INBOX VIEW -->
+<section id="viewAgentInbox" class="onboard-wrap hidden">
+  <div class="onboard-hero">
+    <div>
+      <span class="pill accent" style="margin-bottom:4px;">SovWorks · Cross-Agent Bus</span>
+      <h1>Shared Agent Handoff Inbox</h1>
+      <div class="small muted">Direct handoffs between Neon, Helm/HQ, Publishing, and FilmStudio over <code>sov-agile</code> — no manual clipboard relays.</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select id="inboxStatusFilter" style="width:auto;">
+        <option value="">All Statuses</option>
+        <option value="open">Open</option>
+        <option value="replied">Replied</option>
+        <option value="closed">Closed</option>
+      </select>
+      <button id="btnInboxRefresh" type="button">Refresh</button>
+      <button id="btnInboxBackHome" type="button">← Home</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="field-grid" style="grid-template-columns:1fr 2fr 1.2fr auto;align-items:end;">
+      <div class="field"><label for="inboxRecipient">To Agent</label><input id="inboxRecipient" value="helm" placeholder="helm / neon / all" /></div>
+      <div class="field"><label for="inboxTopic">Topic</label><input id="inboxTopic" placeholder="e.g. Provision filmstudio caller" /></div>
+      <div class="field"><label for="inboxRefId">Ref ID</label><input id="inboxRefId" placeholder="filmstudio-glb-check-01" /></div>
+      <label class="edition-toggle" style="padding-bottom:8px;"><input id="inboxNeedsApproval" type="checkbox" /> Needs Mark Approval</label>
+    </div>
+    <div style="display:flex;gap:8px;align-items:flex-start;">
+      <textarea id="inboxBody" rows="2" placeholder="Write handoff message or specification pointer..."></textarea>
+      <button id="btnPostHandoff" class="primary" type="button" style="white-space:nowrap;">Post Handoff</button>
+    </div>
+    <div id="inboxNotice" class="small muted" style="margin-top:6px;"></div>
+  </div>
+  <div id="inboxList"></div>
 </section>
 
 <!-- DEDICATED STORY BASICS ONBOARDING SCREEN ("THE STORY BOX") -->
@@ -1045,6 +1143,10 @@ function showHome() {
   document.getElementById("btnToggleRail").classList.add("hidden");
   document.getElementById("viewOnboarding").classList.add("hidden");
   document.getElementById("viewStudioShell").classList.add("hidden");
+  const fsView = document.getElementById("viewFilmStudio");
+  if (fsView) fsView.classList.add("hidden");
+  const inbView = document.getElementById("viewAgentInbox");
+  if (inbView) inbView.classList.add("hidden");
   document.getElementById("viewHome").classList.remove("hidden");
   syncUiState();
   loadHome();
@@ -1086,6 +1188,10 @@ function renderActiveView() {
   document.getElementById("draftPill").textContent = `Draft ${lc.draft_number}`;
   document.getElementById("draftPill").classList.remove("hidden");
   document.getElementById("viewHome").classList.add("hidden");
+  const fsView = document.getElementById("viewFilmStudio");
+  if (fsView) fsView.classList.add("hidden");
+  const inbView = document.getElementById("viewAgentInbox");
+  if (inbView) inbView.classList.add("hidden");
 
   if (lc.current_stage === "prewriting" && (lc.unlocked_stage === "prewriting" || (lc.writing_mode === "pantser" && !(b.sections || []).length))) {
     document.getElementById("viewStudioShell").classList.add("hidden");
@@ -2387,6 +2493,283 @@ function connectShellEvents() {
   es.addEventListener("command_executed", onExternal);
   es.addEventListener("vault_imported_to_codex", onExternal);
 }
+
+/* --- FilmStudio SOV-APP v0 & Shared Agent Handoff Inbox --- */
+const filmState = { projects: [], worlds: [], activeProjectId: null, bundle: null, chat: [] };
+
+function hideAllPrimaryViews() {
+  for (const id of ["viewHome", "viewOnboarding", "viewStudioShell", "viewFilmStudio", "viewAgentInbox"]) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  }
+  const railBtn = document.getElementById("btnToggleRail");
+  if (railBtn) railBtn.classList.add("hidden");
+  const dp = document.getElementById("draftPill");
+  if (dp) dp.classList.add("hidden");
+}
+
+function renderFilmBundle() {
+  const emptyEl = document.getElementById("filmEmptyNotice");
+  const bodyEl = document.getElementById("filmBody");
+  if (!filmState.bundle) {
+    if (emptyEl) emptyEl.classList.remove("hidden");
+    if (bodyEl) bodyEl.classList.add("hidden");
+    return;
+  }
+  if (emptyEl) emptyEl.classList.add("hidden");
+  if (bodyEl) bodyEl.classList.remove("hidden");
+  const p = filmState.bundle.project;
+  document.getElementById("filmProjTitle").textContent = p.title;
+  document.getElementById("filmProjMeta").textContent =
+    `${p.logline || "No logline yet"} · Director: ${p.director_model || "gpt-6.3-astra"}` +
+    (p.world_id ? ` · Shared World linked (${(filmState.bundle.world_entries || []).length} canon entries)` : "");
+  document.getElementById("filmDirectorModel").textContent = p.director_model || "gpt-6.3-astra";
+  const shotsEl = document.getElementById("filmShotsList");
+  const shots = filmState.bundle.shots || [];
+  shotsEl.innerHTML = shots.length ? shots.map((s, idx) => {
+    const isVid = /\.(mp4|webm)$/i.test(s.preview_url || "");
+    const media = s.preview_url
+      ? (isVid
+        ? `<video src="${esc(s.preview_url)}" controls style="max-width:220px;border-radius:8px;margin-top:6px;"></video>`
+        : `<img src="${esc(s.preview_url)}" alt="Preview" style="max-width:180px;border-radius:8px;border:1px solid var(--border);margin-top:6px;display:block;" />`)
+      : "";
+    return `<div class="doc-scene-card" style="cursor:default;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div><strong>#${idx + 1} ${esc(s.title)}</strong> <span class="pill">${esc(s.camera_move)} · ${esc(s.duration_s)}s</span> <span class="pill ${s.status === "preview_ready" || s.status === "checked" ? "ok" : s.status === "failed" ? "warn" : ""}">${esc(s.status)}</span></div>
+        <button type="button" class="soft" data-film-check-shot="${esc(s.id)}" data-film-asset="${esc(s.asset_ref || "")}">${s.asset_ref ? "Queue Check GLB" : "Queue Self-Test"}</button>
+      </div>
+      ${s.asset_ref ? `<div class="small muted" style="margin-top:4px;">Local asset: <code>${esc(s.asset_ref)}</code></div>` : ""}
+      ${s.notes ? `<div class="small" style="margin-top:4px;">${esc(s.notes)}</div>` : ""}
+      ${media}
+    </div>`;
+  }).join("") : `<div class="small muted">No shots yet. Add a shot above or ask the Creative Director on the right.</div>`;
+  shotsEl.querySelectorAll("[data-film-check-shot]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const sid = btn.getAttribute("data-film-check-shot");
+      const asset = btn.getAttribute("data-film-asset");
+      const kind = asset ? "check_glb" : "check_glb_selftest";
+      const payload = asset ? { asset_ref: asset } : { instances: 3 };
+      const r = await apiMut("POST", `/api/film/projects/${encodeURIComponent(p.id)}/jobs`, { kind, shot_id: sid, payload });
+      filmState.bundle = r.bundle;
+      renderFilmBundle();
+    });
+  });
+  const jobsEl = document.getElementById("filmJobsList");
+  const jobs = filmState.bundle.jobs || [];
+  jobsEl.innerHTML = jobs.length ? jobs.map(j => {
+    const summary = j.status === "done" && j.result && j.result.valid
+      ? `valid GLB · ${j.result.unique_meshes} unique / ${j.result.placements} placements · ${j.result.drawn_triangles} drawn tris`
+      : (j.error_text || j.status);
+    return `<div class="diag ${j.status === "done" ? "ok" : j.status === "failed" ? "warning" : ""}">
+      <strong>${esc(j.kind)}</strong> <span class="pill">${esc(j.status)}</span> ${j.worker_id ? `<span class="muted">by ${esc(j.worker_id)}</span>` : ""}
+      <div class="small">${esc(summary)}</div>
+    </div>`;
+  }).join("") : `<div class="muted">No worker jobs queued yet.</div>`;
+  renderFilmDirectorFeed();
+}
+
+function renderFilmDirectorFeed() {
+  const feed = document.getElementById("filmDirectorFeed");
+  if (!feed) return;
+  feed.innerHTML = filmState.chat.map((m, i) => {
+    const propsHtml = (m.proposals || []).map((pr, pi) =>
+      `<div class="proposal-card ${pr._applied ? "applied" : ""}">
+        <div class="proposal-head"><span>${esc(pr.kind)}</span><span>${esc(pr.title || pr.topic || pr.job_kind || "")}</span></div>
+        <div class="small muted">${esc(pr.notes || pr.body || JSON.stringify(pr.payload || {}))}</div>
+        <div class="proposal-actions">${pr._applied ? `<span class="pill ok">Applied</span>` : `<button type="button" class="primary" data-film-apply="${i}:${pi}">Apply</button>`}</div>
+      </div>`
+    ).join("");
+    return `<div class="msg ${m.role === "user" ? "user" : "bot"}">${m.role === "user" ? `<div class="md-body">${esc(m.text)}</div>` : renderSafeMarkdown(m.text)}${propsHtml}</div>`;
+  }).join("");
+  feed.querySelectorAll("[data-film-apply]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const [mi, pi] = btn.getAttribute("data-film-apply").split(":").map(Number);
+      const pr = filmState.chat[mi].proposals[pi];
+      try {
+        const res = await apiMut("POST", `/api/film/projects/${encodeURIComponent(filmState.activeProjectId)}/proposals/apply`, { proposal: pr });
+        pr._applied = true;
+        if (res.bundle) filmState.bundle = res.bundle;
+        renderFilmBundle();
+      } catch (err) {
+        filmState.chat.push({ role: "bot", text: `**Apply error:** ${err.message}` });
+        renderFilmDirectorFeed();
+      }
+    });
+  });
+}
+
+async function openFilmStudio(selectProjectId = null) {
+  await flushDirtyEdits();
+  hideAllPrimaryViews();
+  document.getElementById("viewFilmStudio").classList.remove("hidden");
+  const data = await apiGet("/api/film/projects");
+  filmState.projects = data.projects || [];
+  filmState.worlds = data.worlds || [];
+  const sel = document.getElementById("filmProjectSelect");
+  sel.innerHTML = `<option value="">Select Film Project...</option>` + filmState.projects.map(p =>
+    `<option value="${esc(p.id)}">${esc(p.title)} (${p.shot_count} shots)</option>`
+  ).join("");
+  const targetId = selectProjectId || filmState.activeProjectId || (filmState.projects[0] && filmState.projects[0].id) || "";
+  if (targetId) {
+    sel.value = targetId;
+    filmState.activeProjectId = targetId;
+    const b = await apiGet(`/api/film/projects/${encodeURIComponent(targetId)}`);
+    filmState.bundle = b.bundle;
+    if (!filmState.chat.length) {
+      filmState.chat.push({ role: "bot", text: `Ready to direct **${b.bundle.project.title}**. Ask for shot lists, camera pacing, GLB asset checks, or a SovWorks Inbox brief.` });
+    }
+  } else {
+    filmState.activeProjectId = null;
+    filmState.bundle = null;
+  }
+  renderFilmBundle();
+}
+
+async function openAgentInbox() {
+  await flushDirtyEdits();
+  hideAllPrimaryViews();
+  document.getElementById("viewAgentInbox").classList.remove("hidden");
+  await loadAgentInbox();
+}
+
+async function loadAgentInbox() {
+  const statusVal = document.getElementById("inboxStatusFilter").value;
+  const qs = statusVal ? `?status=${encodeURIComponent(statusVal)}` : "";
+  const data = await apiGet(`/api/inbox/handoffs${qs}`);
+  const notice = document.getElementById("inboxNotice");
+  const listEl = document.getElementById("inboxList");
+  if (!data.configured) {
+    notice.textContent = "Shared Agent Inbox token (SOV_AGILE_TOKEN_FILE) is not configured on this shell instance.";
+    listEl.innerHTML = `<div class="card small muted">Configure <code>SOV_AGILE_TOKEN_FILE</code> to connect this view directly to live <code>sov-agile</code> handoffs.</div>`;
+    return;
+  }
+  notice.textContent = `Connected to sov-agile · ${(data.handoffs || []).length} handoff(s).`;
+  const items = data.handoffs || [];
+  listEl.innerHTML = items.length ? items.map(h => `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <div><strong>${esc(h.topic)}</strong> <span class="pill accent">${esc(h.sender_id)} → ${esc(h.recipient)}</span> <span class="pill ${h.status === "open" ? "warn" : "ok"}">${esc(h.status)}</span> ${h.needs_human_approval ? `<span class="pill purple">Needs Mark Approval</span>` : ""} ${h.ref_id ? `<span class="pill">${esc(h.ref_id)}</span>` : ""}</div>
+        <span class="small muted">${esc(String(h.created_at || "").slice(0, 19))}</span>
+      </div>
+      <div class="small" style="white-space:pre-wrap;margin-bottom:8px;">${esc(h.body)}</div>
+      ${h.reply_text ? `<div class="diag ok"><strong>Reply (${esc(h.replied_by || "")}):</strong> ${esc(h.reply_text)}</div>` : ""}
+      ${h.status !== "closed" ? `<div style="display:flex;gap:6px;margin-top:8px;">
+        <input data-reply-input="${esc(h.id)}" placeholder="Write reply or approval note..." />
+        <button type="button" class="soft" data-reply-btn="${esc(h.id)}" data-reply-status="replied">Reply</button>
+        <button type="button" data-reply-btn="${esc(h.id)}" data-reply-status="closed">Close</button>
+      </div>` : ""}
+    </div>
+  `).join("") : `<div class="card small muted">No handoffs match this filter.</div>`;
+  listEl.querySelectorAll("[data-reply-btn]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const hid = btn.getAttribute("data-reply-btn");
+      const st = btn.getAttribute("data-reply-status");
+      const inp = listEl.querySelector(`[data-reply-input="${hid}"]`);
+      const txt = (inp && inp.value.trim()) || (st === "closed" ? "Closed." : "");
+      if (!txt) return;
+      await apiMut("POST", `/api/inbox/handoffs/${encodeURIComponent(hid)}/reply`, { reply_text: txt, status: st });
+      await loadAgentInbox();
+    });
+  });
+}
+
+document.getElementById("btnOpenFilmStudio").addEventListener("click", () => openFilmStudio());
+document.getElementById("btnFilmBackHome").addEventListener("click", () => showHome());
+document.getElementById("btnOpenInbox").addEventListener("click", () => openAgentInbox());
+document.getElementById("btnInboxBackHome").addEventListener("click", () => showHome());
+document.getElementById("btnInboxRefresh").addEventListener("click", () => loadAgentInbox());
+document.getElementById("inboxStatusFilter").addEventListener("change", () => loadAgentInbox());
+document.getElementById("filmProjectSelect").addEventListener("change", e => {
+  filmState.chat = [];
+  if (e.target.value) openFilmStudio(e.target.value);
+});
+document.getElementById("btnFilmRefresh").addEventListener("click", () => {
+  if (filmState.activeProjectId) openFilmStudio(filmState.activeProjectId);
+});
+document.getElementById("btnNewFilmProject").addEventListener("click", () => {
+  const worldOpts = `<option value="">None (Standalone)</option>` + (filmState.worlds || []).map(w =>
+    `<option value="${esc(w.id)}">${esc(w.name)}</option>`
+  ).join("");
+  showModal(`<h3>New FilmStudio Project</h3>
+    <div class="field" style="margin-bottom:10px;"><label for="newFilmTitle">Project Title</label><input id="newFilmTitle" placeholder="e.g. Harbor Flyover Reel" /></div>
+    <div class="field" style="margin-bottom:10px;"><label for="newFilmLogline">Visual Brief / Logline</label><input id="newFilmLogline" placeholder="Dawn aerial establishing sequence over the harbor" /></div>
+    <div class="field" style="margin-bottom:10px;"><label for="newFilmWorld">Link to Shared World</label><select id="newFilmWorld">${worldOpts}</select></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;"><button id="btnCancelNewFilm" type="button">Cancel</button><button id="btnCreateNewFilm" class="primary" type="button">Create Project</button></div>
+  `);
+  document.getElementById("btnCancelNewFilm").addEventListener("click", closeModal);
+  document.getElementById("btnCreateNewFilm").addEventListener("click", async () => {
+    const title = document.getElementById("newFilmTitle").value.trim();
+    if (!title) return;
+    const res = await apiMut("POST", "/api/film/projects", {
+      title,
+      logline: document.getElementById("newFilmLogline").value.trim(),
+      world_id: document.getElementById("newFilmWorld").value,
+    });
+    closeModal();
+    filmState.chat = [];
+    await openFilmStudio(res.project.id);
+  });
+});
+document.getElementById("btnAddFilmShot").addEventListener("click", async () => {
+  if (!filmState.activeProjectId) return;
+  const title = document.getElementById("filmShotTitle").value.trim();
+  if (!title) return;
+  const res = await apiMut("POST", `/api/film/projects/${encodeURIComponent(filmState.activeProjectId)}/shots`, {
+    title,
+    camera_move: document.getElementById("filmShotMove").value.trim() || "flyover",
+    duration_s: Number(document.getElementById("filmShotDur").value) || 8,
+    asset_ref: document.getElementById("filmShotAsset").value.trim(),
+  });
+  document.getElementById("filmShotTitle").value = "";
+  document.getElementById("filmShotAsset").value = "";
+  filmState.bundle = res.bundle;
+  renderFilmBundle();
+});
+document.getElementById("btnFilmSelfTest").addEventListener("click", async () => {
+  if (!filmState.activeProjectId) return;
+  const res = await apiMut("POST", `/api/film/projects/${encodeURIComponent(filmState.activeProjectId)}/jobs`, {
+    kind: "check_glb_selftest",
+    payload: { instances: 3 },
+  });
+  filmState.bundle = res.bundle;
+  renderFilmBundle();
+});
+document.getElementById("btnFilmDirectorSend").addEventListener("click", async () => {
+  if (!filmState.activeProjectId) return;
+  const inp = document.getElementById("filmDirectorInput");
+  const msg = inp.value.trim();
+  if (!msg) return;
+  inp.value = "";
+  filmState.chat.push({ role: "user", text: msg });
+  renderFilmDirectorFeed();
+  try {
+    const res = await apiMut("POST", `/api/film/projects/${encodeURIComponent(filmState.activeProjectId)}/director`, { message: msg });
+    filmState.chat.push({ role: "bot", text: res.reply || "Done.", proposals: res.proposals || [] });
+  } catch (err) {
+    filmState.chat.push({ role: "bot", text: `**Director note:** ${err.message}` });
+  }
+  renderFilmDirectorFeed();
+});
+document.getElementById("btnPostHandoff").addEventListener("click", async () => {
+  const recipient = document.getElementById("inboxRecipient").value.trim();
+  const topic = document.getElementById("inboxTopic").value.trim();
+  const body = document.getElementById("inboxBody").value.trim();
+  if (!recipient || !topic || !body) return;
+  try {
+    await apiMut("POST", "/api/inbox/handoffs", {
+      recipient,
+      topic,
+      body,
+      ref_id: document.getElementById("inboxRefId").value.trim(),
+      needs_human_approval: document.getElementById("inboxNeedsApproval").checked,
+    });
+    document.getElementById("inboxTopic").value = "";
+    document.getElementById("inboxBody").value = "";
+    await loadAgentInbox();
+  } catch (err) {
+    document.getElementById("inboxNotice").textContent = err.message;
+  }
+});
 
 loadHome();
 connectShellEvents();
