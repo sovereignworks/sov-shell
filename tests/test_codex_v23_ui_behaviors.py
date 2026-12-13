@@ -52,7 +52,8 @@ function makeBundle() {
   };
 }
 
-const knownIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(x => x[1]));
+const staticHtml = html.replace(/<script[\s\S]*?<\/script>/g, "");
+const knownIds = new Set([...staticHtml.matchAll(/\bid="([^"]+)"/g)].map(x => x[1]));
 const els = new Map();
 function registerHtmlIds(markup) {
   for (const hit of String(markup || "").matchAll(/\bid="([^"]+)"/g)) {
