@@ -1,4 +1,5 @@
 """Tests for sov_shell.visual_gate — enforces trusted required_controls, pins, and graph hold."""
+
 from __future__ import annotations
 
 import base64
@@ -19,7 +20,9 @@ from sov_shell.visual_gate import (
 )
 
 # Synthetic 1x1 PNG (zero private or repo images)
-_PNG_TINY = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+_PNG_TINY = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
 
 
 def _write_ref_dir(ref_dir: Path, *, required_controls: Any, page: str = "codex-writing") -> str:
@@ -42,7 +45,9 @@ def _write_ref_dir(ref_dir: Path, *, required_controls: Any, page: str = "codex-
 
 
 class _FakeServer:
-    def __init__(self, html_bytes: bytes, *, verdict: str = "SHIP_IT", ref_match: str = "match") -> None:
+    def __init__(
+        self, html_bytes: bytes, *, verdict: str = "SHIP_IT", ref_match: str = "match"
+    ) -> None:
         self.html_bytes = html_bytes
         self.verdict = verdict
         self.ref_match = ref_match
@@ -63,10 +68,22 @@ class _FakeServer:
 
             def do_GET(self) -> None:
                 if self.path == "/v1/capacity":
-                    return self._json(200, {
-                        "ok": True,
-                        "lanes": {"local/aule-llama/qwen4-35b-a3b": {"client": "local", "family": "local", "model": "qwen4-35b-a3b", "review_tier": "standard", "workers": 1, "paused_until": None}},
-                    })
+                    return self._json(
+                        200,
+                        {
+                            "ok": True,
+                            "lanes": {
+                                "local/aule-llama/qwen4-35b-a3b": {
+                                    "client": "local",
+                                    "family": "local",
+                                    "model": "qwen4-35b-a3b",
+                                    "review_tier": "standard",
+                                    "workers": 1,
+                                    "paused_until": None,
+                                }
+                            },
+                        },
+                    )
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(parent.html_bytes)))
@@ -83,15 +100,21 @@ class _FakeServer:
                     "would_keep_using": parent.verdict != "BLOCK_RELEASE",
                     "persona_score_10": 9.0 if parent.verdict == "SHIP_IT" else 2.0,
                     "persona_summary": "Synthetic pixel verdict for graph test.",
-                    "wins": [], "bugs": [], "ux_friction": [], "stage8_feedback": "Graph caller test complete.",
+                    "wins": [],
+                    "bugs": [],
+                    "ux_friction": [],
+                    "stage8_feedback": "Graph caller test complete.",
                 }
-                return self._json(200, {
-                    "state": "done",
-                    "id": f"call-{len(parent.agent_posts)}",
-                    "family": "local",
-                    "lane_key": "local/aule-llama/qwen4-35b-a3b",
-                    "answer": json.dumps(crit),
-                })
+                return self._json(
+                    200,
+                    {
+                        "state": "done",
+                        "id": f"call-{len(parent.agent_posts)}",
+                        "family": "local",
+                        "lane_key": "local/aule-llama/qwen4-35b-a3b",
+                        "answer": json.dumps(crit),
+                    },
+                )
 
         self._srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
         self.url = f"http://127.0.0.1:{self._srv.server_address[1]}"
@@ -106,15 +129,29 @@ class _FakeServer:
 
 class VisualGateTests(unittest.TestCase):
     def test_missing_empty_tampered_and_builder_inside_manifest_all_hold(self) -> None:
-        persona = {"persona_name": "Ken-Sim", "persona_role": "Novelist", "persona_voice": "Direct", "goals": ["Write"], "journeys": []}
+        persona = {
+            "persona_name": "Ken-Sim",
+            "persona_role": "Novelist",
+            "persona_voice": "Direct",
+            "goals": ["Write"],
+            "journeys": [],
+        }
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
             # Missing manifest
             r_miss = run_visual_release_gate(
-                program_code="CODEX", repo_slug="sovereignworks/sov-shell", page_name="codex-writing",
-                target_sha="abc123", uat_url="http://127.0.0.1:9", reference_dir=td / "missing",
-                expected_manifest_sha256="0" * 64, persona_spec=persona, builder_family="anthropic",
-                agent_url="http://127.0.0.1:9", agent_token="tok", out_dir=td / "o1",
+                program_code="CODEX",
+                repo_slug="sovereignworks/sov-shell",
+                page_name="codex-writing",
+                target_sha="abc123",
+                uat_url="http://127.0.0.1:9",
+                reference_dir=td / "missing",
+                expected_manifest_sha256="0" * 64,
+                persona_spec=persona,
+                builder_family="anthropic",
+                agent_url="http://127.0.0.1:9",
+                agent_token="tok",
+                out_dir=td / "o1",
             )
             self.assertFalse(r_miss["ok"])
             self.assertTrue(any("no_required_controls_list" in r for r in r_miss["hold_reasons"]))
@@ -123,10 +160,18 @@ class VisualGateTests(unittest.TestCase):
             empty_dir = td / "empty_ref"
             empty_sha = _write_ref_dir(empty_dir, required_controls=[])
             r_empty = run_visual_release_gate(
-                program_code="CODEX", repo_slug="sovereignworks/sov-shell", page_name="codex-writing",
-                target_sha="abc123", uat_url="http://127.0.0.1:9", reference_dir=empty_dir,
-                expected_manifest_sha256=empty_sha, persona_spec=persona, builder_family="anthropic",
-                agent_url="http://127.0.0.1:9", agent_token="tok", out_dir=td / "o2",
+                program_code="CODEX",
+                repo_slug="sovereignworks/sov-shell",
+                page_name="codex-writing",
+                target_sha="abc123",
+                uat_url="http://127.0.0.1:9",
+                reference_dir=empty_dir,
+                expected_manifest_sha256=empty_sha,
+                persona_spec=persona,
+                builder_family="anthropic",
+                agent_url="http://127.0.0.1:9",
+                agent_token="tok",
+                out_dir=td / "o2",
             )
             self.assertFalse(r_empty["ok"])
             self.assertIn("no_required_controls_list", r_empty["hold_reasons"])
@@ -135,20 +180,36 @@ class VisualGateTests(unittest.TestCase):
             good_dir = td / "good_ref"
             _write_ref_dir(good_dir, required_controls=[{"name": "send", "selector": "#send"}])
             r_bad_pin = run_visual_release_gate(
-                program_code="CODEX", repo_slug="sovereignworks/sov-shell", page_name="codex-writing",
-                target_sha="abc123", uat_url="http://127.0.0.1:9", reference_dir=good_dir,
-                expected_manifest_sha256="f" * 64, persona_spec=persona, builder_family="anthropic",
-                agent_url="http://127.0.0.1:9", agent_token="tok", out_dir=td / "o3",
+                program_code="CODEX",
+                repo_slug="sovereignworks/sov-shell",
+                page_name="codex-writing",
+                target_sha="abc123",
+                uat_url="http://127.0.0.1:9",
+                reference_dir=good_dir,
+                expected_manifest_sha256="f" * 64,
+                persona_spec=persona,
+                builder_family="anthropic",
+                agent_url="http://127.0.0.1:9",
+                agent_token="tok",
+                out_dir=td / "o3",
             )
             self.assertFalse(r_bad_pin["ok"])
             self.assertIn("reference_manifest_sha256_mismatch", r_bad_pin["hold_reasons"])
 
             # Reference manifest inside builder workspace refused
             r_bw = run_visual_release_gate(
-                program_code="CODEX", repo_slug="sovereignworks/sov-shell", page_name="codex-writing",
-                target_sha="abc123", uat_url="http://127.0.0.1:9", reference_dir=good_dir,
-                expected_manifest_sha256="0" * 64, persona_spec=persona, builder_family="anthropic",
-                agent_url="http://127.0.0.1:9", agent_token="tok", out_dir=td / "o4",
+                program_code="CODEX",
+                repo_slug="sovereignworks/sov-shell",
+                page_name="codex-writing",
+                target_sha="abc123",
+                uat_url="http://127.0.0.1:9",
+                reference_dir=good_dir,
+                expected_manifest_sha256="0" * 64,
+                persona_spec=persona,
+                builder_family="anthropic",
+                agent_url="http://127.0.0.1:9",
+                agent_token="tok",
+                out_dir=td / "o4",
                 builder_workspace=td,
             )
             self.assertFalse(r_bw["ok"])
@@ -183,12 +244,30 @@ class VisualGateTests(unittest.TestCase):
         ]
         # Builder deliberately passes an EMPTY required_controls override -> MUST be ignored!
         persona = {
-            "persona_name": "Ken-Sim", "persona_role": "Novelist", "persona_voice": "Direct",
+            "persona_name": "Ken-Sim",
+            "persona_role": "Novelist",
+            "persona_voice": "Direct",
             "goals": ["Write on desktop and phone"],
             "required_controls": [],
             "journeys": [
-                {"name": "Desktop", "viewport": {"width": 1440, "height": 900}, "required_controls": [], "steps": [{"action": "goto", "url": "/"}, {"action": "screenshot", "name": "writing"}]},
-                {"name": "Phone", "viewport": {"width": 390, "height": 1200}, "required_controls": [], "steps": [{"action": "goto", "url": "/"}, {"action": "screenshot", "name": "writing"}]},
+                {
+                    "name": "Desktop",
+                    "viewport": {"width": 1440, "height": 900},
+                    "required_controls": [],
+                    "steps": [
+                        {"action": "goto", "url": "/"},
+                        {"action": "screenshot", "name": "writing"},
+                    ],
+                },
+                {
+                    "name": "Phone",
+                    "viewport": {"width": 390, "height": 1200},
+                    "required_controls": [],
+                    "steps": [
+                        {"action": "goto", "url": "/"},
+                        {"action": "screenshot", "name": "writing"},
+                    ],
+                },
             ],
         }
         with tempfile.TemporaryDirectory() as tmp:
@@ -203,10 +282,17 @@ class VisualGateTests(unittest.TestCase):
                 g_bad = run_visual_release_graph(
                     target_sha="sha-bad-phone",
                     visual_fn=lambda sha: run_visual_release_gate(
-                        program_code="CODEX", repo_slug="sovereignworks/sov-shell", page_name="codex-writing",
-                        target_sha=sha, uat_url=srv_bad.url, reference_dir=ref_dir,
-                        expected_manifest_sha256=manifest_sha, persona_spec=persona,
-                        builder_family="anthropic", agent_url=srv_bad.url, agent_token="tok",
+                        program_code="CODEX",
+                        repo_slug="sovereignworks/sov-shell",
+                        page_name="codex-writing",
+                        target_sha=sha,
+                        uat_url=srv_bad.url,
+                        reference_dir=ref_dir,
+                        expected_manifest_sha256=manifest_sha,
+                        persona_spec=persona,
+                        builder_family="anthropic",
+                        agent_url=srv_bad.url,
+                        agent_token="tok",
                         out_dir=td / "bad_out",
                     ),
                     promote_fn=lambda sha, _rec: promoted.append(sha) or {"ok": True},
@@ -216,7 +302,10 @@ class VisualGateTests(unittest.TestCase):
             self.assertFalse(g_bad["promoted"])
             self.assertEqual(g_bad["status"], "held")
             self.assertEqual(promoted, [])
-            self.assertTrue(any("control_failed:390x844:send:hidden" in r for r in g_bad["hold_reasons"]), g_bad["hold_reasons"])
+            self.assertTrue(
+                any("control_failed:390x844:send:hidden" in r for r in g_bad["hold_reasons"]),
+                g_bad["hold_reasons"],
+            )
 
             # 2) Corrected page — all 4 controls present on both views + separate AI calls -> PROMOTED!
             srv_good = _FakeServer(fixed_html, verdict="SHIP_IT", ref_match="match")
@@ -224,10 +313,17 @@ class VisualGateTests(unittest.TestCase):
                 g_good = run_visual_release_graph(
                     target_sha="sha-fixed",
                     visual_fn=lambda sha: run_visual_release_gate(
-                        program_code="CODEX", repo_slug="sovereignworks/sov-shell", page_name="codex-writing",
-                        target_sha=sha, uat_url=srv_good.url, reference_dir=ref_dir,
-                        expected_manifest_sha256=manifest_sha, persona_spec=persona,
-                        builder_family="anthropic", agent_url=srv_good.url, agent_token="tok",
+                        program_code="CODEX",
+                        repo_slug="sovereignworks/sov-shell",
+                        page_name="codex-writing",
+                        target_sha=sha,
+                        uat_url=srv_good.url,
+                        reference_dir=ref_dir,
+                        expected_manifest_sha256=manifest_sha,
+                        persona_spec=persona,
+                        builder_family="anthropic",
+                        agent_url=srv_good.url,
+                        agent_token="tok",
                         out_dir=td / "good_out",
                     ),
                     promote_fn=lambda sha, _rec: promoted.append(sha) or {"ok": True},

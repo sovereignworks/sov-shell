@@ -6,6 +6,7 @@ sov_workflow.beta_tester.run_beta_evaluation with separate desktop/phone vision 
 and returns a 39f04b9a-compatible receipt that holds downstream release progression on
 missing/empty controls, tampered pins, failed controls, missing images, or bad verdicts.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -21,7 +22,13 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _hold_receipt(scope: dict[str, Any], reasons: list[str], *, manifest_sha256: str = "", view_call_ids: dict[str, str] | None = None) -> dict[str, Any]:
+def _hold_receipt(
+    scope: dict[str, Any],
+    reasons: list[str],
+    *,
+    manifest_sha256: str = "",
+    view_call_ids: dict[str, str] | None = None,
+) -> dict[str, Any]:
     return {
         "schema": "sov-shell.visual-release-receipt/1",
         "ok": False,
@@ -53,7 +60,9 @@ def _parse_required_controls(raw: Any) -> tuple[list[dict[str, str]] | None, str
     return cleaned, None
 
 
-def _resolve_reference_pins(ref_root: Path, refs: dict[str, Any]) -> tuple[dict[str, Path] | None, dict[str, str], str | None]:
+def _resolve_reference_pins(
+    ref_root: Path, refs: dict[str, Any]
+) -> tuple[dict[str, Path] | None, dict[str, str], str | None]:
     resolved: dict[str, Path] = {}
     pins: dict[str, str] = {}
     for view in ("desktop", "phone"):
@@ -74,6 +83,31 @@ def _resolve_reference_pins(ref_root: Path, refs: dict[str, Any]) -> tuple[dict[
     return resolved, pins, None
 
 
+def _read_verified_manifest_doc(
+    ref_root: Path,
+    expected_manifest_sha256: str,
+    builder_workspace: Path | None,
+) -> tuple[dict[str, Any] | None, str, str | None]:
+    if builder_workspace is not None and ref_root.resolve().is_relative_to(
+        Path(builder_workspace).resolve()
+    ):
+        return None, "", "reference_manifest_inside_builder_workspace"
+    manifest_path = ref_root / MANIFEST_FILENAME
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        return None, "", "no_required_controls_list:manifest_missing"
+    raw = manifest_path.read_bytes()
+    actual_sha = _sha256_bytes(raw)
+    if not expected_manifest_sha256 or actual_sha != expected_manifest_sha256.strip().lower():
+        return None, actual_sha, "reference_manifest_sha256_mismatch"
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        return None, actual_sha, "invalid_reference_manifest_json"
+    if not isinstance(doc, dict):
+        return None, actual_sha, "invalid_reference_manifest_shape"
+    return doc, actual_sha, None
+
+
 def load_approved_reference_manifest(
     reference_dir: Path,
     *,
@@ -82,33 +116,54 @@ def load_approved_reference_manifest(
 ) -> tuple[dict[str, Any] | None, str, list[str]]:
     """Load and verify approved_controls.json kept beside the approved reference images."""
     ref_root = Path(reference_dir)
-    if builder_workspace is not None and ref_root.resolve().is_relative_to(Path(builder_workspace).resolve()):
-        return None, "", ["reference_manifest_inside_builder_workspace"]
-    manifest_path = ref_root / MANIFEST_FILENAME
-    if manifest_path.is_symlink() or not manifest_path.is_file():
-        return None, "", ["no_required_controls_list:manifest_missing"]
-    raw = manifest_path.read_bytes()
-    actual_sha = _sha256_bytes(raw)
-    if not expected_manifest_sha256 or actual_sha != expected_manifest_sha256.strip().lower():
-        return None, actual_sha, ["reference_manifest_sha256_mismatch"]
-    try:
-        doc = json.loads(raw.decode("utf-8"))
-    except ValueError:
-        return None, actual_sha, ["invalid_reference_manifest_json"]
-    if not isinstance(doc, dict):
-        return None, actual_sha, ["invalid_reference_manifest_shape"]
+    doc, actual_sha, doc_err = _read_verified_manifest_doc(
+        ref_root, expected_manifest_sha256, builder_workspace
+    )
+    if doc_err or doc is None:
+        return None, actual_sha, [doc_err or "invalid_reference_manifest_shape"]
     cleaned, ctrl_err = _parse_required_controls(doc.get("required_controls"))
     if ctrl_err or cleaned is None:
         return None, actual_sha, [ctrl_err or "no_required_controls_list"]
     resolved_refs, pins, ref_err = _resolve_reference_pins(ref_root, doc.get("references") or {})
     if ref_err or resolved_refs is None:
         return None, actual_sha, [ref_err or "missing_reference_pin"]
-    return {
-        "page": str(doc.get("page") or "").strip(),
-        "required_controls": cleaned,
-        "references": resolved_refs,
-        "reference_pins": pins,
-    }, actual_sha, []
+    return (
+        {
+            "page": str(doc.get("page") or "").strip(),
+            "required_controls": cleaned,
+            "references": resolved_refs,
+            "reference_pins": pins,
+        },
+        actual_sha,
+        [],
+    )
+
+
+def _journey_view(journey: dict[str, Any]) -> str | None:
+    vp = str(journey.get("viewport") or "").strip().lower()
+    name = str(journey.get("name") or "").lower()
+    if "390" in vp or "phone" in name:
+        return "phone"
+    if "1440" in vp or "desktop" in name:
+        return "desktop"
+    return None
+
+
+def _check_view_controls(
+    view: str,
+    checks: dict[str, dict[str, Any]] | None,
+    required_names: list[str],
+) -> list[str]:
+    if checks is None:
+        return [f"missing_view_controls:{view}"]
+    reasons: list[str] = []
+    for cname in required_names:
+        cc = checks.get(cname)
+        if cc is None:
+            reasons.append(f"control_missing_check:{view}:{cname}")
+        elif cc.get("ok") is not True:
+            reasons.append(f"control_failed:{view}:{cname}:{cc.get('reason') or 'failed'}")
+    return reasons
 
 
 def _verify_control_coverage(
@@ -117,37 +172,125 @@ def _verify_control_coverage(
 ) -> list[str]:
     """Independently verify every required control passed in both desktop and phone views."""
     required_names = [c["name"] for c in required_controls]
-    journeys = telemetry.get("journeys") or []
-    seen_views: dict[str, dict[str, dict[str, Any]]] = {}
-    for j in journeys:
-        if not isinstance(j, dict):
-            continue
-        vp = str(j.get("viewport") or "").strip().lower()
-        if "390" in vp or "phone" in str(j.get("name") or "").lower():
-            view = "phone"
-        elif "1440" in vp or "desktop" in str(j.get("name") or "").lower():
-            view = "desktop"
-        else:
-            continue
-        checks = {
+    seen_views = {
+        view: {
             str(cc.get("name") or ""): cc
             for cc in (j.get("control_checks") or [])
             if isinstance(cc, dict)
         }
-        seen_views[view] = checks
-    reasons: list[str] = []
-    for view in ("desktop", "phone"):
-        if view not in seen_views:
-            reasons.append(f"missing_view_controls:{view}")
-            continue
-        checks = seen_views[view]
-        for cname in required_names:
-            cc = checks.get(cname)
-            if cc is None:
-                reasons.append(f"control_missing_check:{view}:{cname}")
-            elif cc.get("ok") is not True:
-                reasons.append(f"control_failed:{view}:{cname}:{cc.get('reason') or 'failed'}")
-    return reasons
+        for j in telemetry.get("journeys") or []
+        if isinstance(j, dict) and (view := _journey_view(j)) is not None
+    }
+    return [
+        *_check_view_controls("desktop", seen_views.get("desktop"), required_names),
+        *_check_view_controls("phone", seen_views.get("phone"), required_names),
+    ]
+
+
+def _build_trusted_spec(
+    persona_spec: dict[str, Any],
+    required_controls: list[dict[str, str]],
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Strip builder-supplied required_controls and pin viewports to 1440x900 / 390x844."""
+    sanitized_journeys = []
+    for journey in persona_spec.get("journeys") or []:
+        if not isinstance(journey, dict):
+            return None, "invalid_visual_journey"
+        viewport = journey.get("viewport") or {}
+        width = viewport.get("width") if isinstance(viewport, dict) else None
+        if type(width) is not int or width not in (1440, 390):
+            return None, "unsupported_viewport"
+        clean = {k: v for k, v in journey.items() if k != "required_controls"}
+        clean["viewport"] = {"width": width, "height": 900 if width == 1440 else 844}
+        sanitized_journeys.append(clean)
+    return (
+        {
+            **{k: v for k, v in persona_spec.items() if k != "required_controls"},
+            "required_controls": required_controls,
+            "journeys": sanitized_journeys,
+        },
+        None,
+    )
+
+
+def _load_telemetry(json_out: Path, hold_reasons: list[str]) -> dict[str, Any]:
+    if not json_out.is_file():
+        return {}
+    try:
+        return (json.loads(json_out.read_text(encoding="utf-8"))).get("telemetry") or {}
+    except ValueError:
+        hold_reasons.append("invalid_beta_report_json")
+        return {}
+
+
+def _has_required_images(images: list[dict[str, Any]]) -> bool:
+    return all(
+        {"desktop", "phone"} <= {m.get("view") for m in images if m.get("role") == role}
+        for role in ("capture", "reference")
+    )
+
+
+def _journeys_all_passed(telemetry: dict[str, Any]) -> bool:
+    journeys = telemetry.get("journeys")
+    return bool(journeys) and all(isinstance(j, dict) and j.get("ok") is True for j in journeys)
+
+
+def _finalize_receipt(
+    *,
+    res: dict[str, Any],
+    scope: dict[str, Any],
+    json_out: Path,
+    required_controls: list[dict[str, str]],
+    manifest_sha: str,
+) -> dict[str, Any]:
+    images = res.get("images") or []
+    scope.update(
+        {
+            m["view"]: str(m.get("sha256") or "")
+            for m in images
+            if m.get("role") == "capture" and m.get("view") in ("desktop", "phone")
+        }
+    )
+
+    hold_reasons = list(res.get("hold_reasons") or [])
+    telemetry = _load_telemetry(json_out, hold_reasons)
+    hold_reasons.extend(_verify_control_coverage(telemetry, required_controls))
+
+    reviewer_family = str(res.get("reviewer_family") or "").strip().lower()
+    if not reviewer_family or reviewer_family == scope["builder_family"]:
+        hold_reasons.append("reviewer_not_independent")
+
+    images_received = _has_required_images(images)
+    if not images_received:
+        hold_reasons.append("missing_visual_evidence")
+
+    hold_reasons = list(dict.fromkeys(hold_reasons))
+    matched = str(res.get("reference_match") or "") == "match"
+    verdict = str(res.get("verdict") or "BLOCK_RELEASE")
+    journeys_passed = _journeys_all_passed(telemetry)
+    ok = (
+        res.get("execution_ok") is True
+        and res.get("release_eligible") is True
+        and not hold_reasons
+        and matched
+        and journeys_passed
+        and images_received
+        and verdict in ("SHIP_IT", "POLISH_NEEDED")
+    )
+    return {
+        "schema": "sov-shell.visual-release-receipt/1",
+        "ok": ok,
+        "release_eligible": ok,
+        "matched": matched,
+        "journeys_passed": journeys_passed,
+        "images_received": images_received,
+        "verdict": verdict,
+        "reviewer_family": reviewer_family,
+        "scope": scope,
+        "hold_reasons": hold_reasons,
+        "controls_manifest_sha256": manifest_sha,
+        "view_call_ids": dict(res.get("view_call_ids") or {}),
+    }
 
 
 def run_visual_release_gate(
@@ -186,38 +329,25 @@ def run_visual_release_gate(
         builder_workspace=builder_workspace,
     )
     if m_errs or manifest is None:
-        return _hold_receipt(scope, m_errs or ["no_required_controls_list"], manifest_sha256=manifest_sha)
-
+        return _hold_receipt(
+            scope, m_errs or ["no_required_controls_list"], manifest_sha256=manifest_sha
+        )
     if manifest["page"] and manifest["page"] != page_name:
-        return _hold_receipt(scope, ["reference_manifest_page_mismatch"], manifest_sha256=manifest_sha)
-
-    # Trusted controls come EXCLUSIVELY from the approved reference manifest, never from builder spec.
-    # Pin capture viewport dimensions to exact required desktop (1440x900) and phone (390x844).
-    sanitized_journeys = []
-    for journey in persona_spec.get("journeys") or []:
-        if not isinstance(journey, dict):
-            return _hold_receipt(scope, ["invalid_visual_journey"], manifest_sha256=manifest_sha)
-        viewport = journey.get("viewport") or {}
-        width = viewport.get("width") if isinstance(viewport, dict) else None
-        if type(width) is not int or width not in (1440, 390):
-            return _hold_receipt(scope, ["unsupported_viewport"], manifest_sha256=manifest_sha)
-        clean = {k: v for k, v in journey.items() if k != "required_controls"}
-        clean["viewport"] = {"width": width, "height": 900 if width == 1440 else 844}
-        sanitized_journeys.append(clean)
-    trusted_spec = {
-        **{k: v for k, v in persona_spec.items() if k != "required_controls"},
-        "required_controls": manifest["required_controls"],
-        "journeys": sanitized_journeys,
-    }
-
+        return _hold_receipt(
+            scope, ["reference_manifest_page_mismatch"], manifest_sha256=manifest_sha
+        )
+    trusted_spec, spec_err = _build_trusted_spec(persona_spec, manifest["required_controls"])
+    if spec_err or trusted_spec is None:
+        return _hold_receipt(
+            scope, [spec_err or "invalid_visual_journey"], manifest_sha256=manifest_sha
+        )
     if beta_eval_fn is None:
         from sov_workflow.beta_tester import run_beta_evaluation
-        beta_eval_fn = run_beta_evaluation
 
+        beta_eval_fn = run_beta_evaluation
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     json_out = out_path / "beta_report.json"
-    html_out = out_path / "beta_report.html"
     res = beta_eval_fn(
         program_code=program_code,
         repo_slug=repo_slug,
@@ -226,7 +356,7 @@ def run_visual_release_gate(
         persona_spec=trusted_spec,
         agent_url=agent_url,
         agent_token=agent_token,
-        html_out=html_out,
+        html_out=out_path / "beta_report.html",
         json_out=json_out,
         screenshots_dir=out_path / "shots",
         select_family=select_family,
@@ -239,62 +369,13 @@ def run_visual_release_gate(
         require_reference=True,
         separate_view_calls=True,
     )
-    images = res.get("images") or []
-    for m in images:
-        if m.get("role") == "capture" and m.get("view") in ("desktop", "phone"):
-            scope[m["view"]] = str(m.get("sha256") or "")
-
-    hold_reasons = list(res.get("hold_reasons") or [])
-    telemetry: dict[str, Any] = {}
-    if json_out.is_file():
-        try:
-            telemetry = (json.loads(json_out.read_text(encoding="utf-8"))).get("telemetry") or {}
-        except ValueError:
-            hold_reasons.append("invalid_beta_report_json")
-    ctrl_errs = _verify_control_coverage(telemetry, manifest["required_controls"])
-    for err in ctrl_errs:
-        if err not in hold_reasons:
-            hold_reasons.append(err)
-
-    reviewer_family = str(res.get("reviewer_family") or "").strip().lower()
-    if (not reviewer_family or reviewer_family == scope["builder_family"]) and "reviewer_not_independent" not in hold_reasons:
-        hold_reasons.append("reviewer_not_independent")
-
-    images_received = (
-        {"desktop", "phone"} <= {m.get("view") for m in images if m.get("role") == "capture"}
-        and {"desktop", "phone"} <= {m.get("view") for m in images if m.get("role") == "reference"}
+    return _finalize_receipt(
+        res=res,
+        scope=scope,
+        json_out=json_out,
+        required_controls=manifest["required_controls"],
+        manifest_sha=manifest_sha,
     )
-    if not images_received and "missing_visual_evidence" not in hold_reasons:
-        hold_reasons.append("missing_visual_evidence")
-
-    matched = str(res.get("reference_match") or "") == "match"
-    verdict = str(res.get("verdict") or "BLOCK_RELEASE")
-    journeys_passed = bool(telemetry.get("journeys")) and all(
-        isinstance(j, dict) and j.get("ok") is True for j in telemetry["journeys"]
-    )
-    ok = (
-        res.get("execution_ok") is True
-        and res.get("release_eligible") is True
-        and not hold_reasons
-        and matched
-        and journeys_passed
-        and images_received
-        and verdict in ("SHIP_IT", "POLISH_NEEDED")
-    )
-    return {
-        "schema": "sov-shell.visual-release-receipt/1",
-        "ok": ok,
-        "release_eligible": ok,
-        "matched": matched,
-        "journeys_passed": journeys_passed,
-        "images_received": images_received,
-        "verdict": verdict,
-        "reviewer_family": reviewer_family,
-        "scope": scope,
-        "hold_reasons": hold_reasons,
-        "controls_manifest_sha256": manifest_sha,
-        "view_call_ids": dict(res.get("view_call_ids") or {}),
-    }
 
 
 def run_visual_release_graph(
@@ -305,10 +386,25 @@ def run_visual_release_graph(
 ) -> dict[str, Any]:
     """Minimal graph guard mirroring 39f04b9a release_flow.py: promote only on verified visual receipt."""
     receipt = visual_fn(target_sha)
-    if not isinstance(receipt, dict) or receipt.get("ok") is not True or receipt.get("release_eligible") is not True:
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("ok") is not True
+        or receipt.get("release_eligible") is not True
+    ):
         reasons = list((receipt or {}).get("hold_reasons") or ["visual_gate_failed"])
         return {"promoted": False, "status": "held", "hold_reasons": reasons, "receipt": receipt}
     if (receipt.get("scope") or {}).get("target_sha") != target_sha:
-        return {"promoted": False, "status": "held", "hold_reasons": ["target_sha_mismatch"], "receipt": receipt}
+        return {
+            "promoted": False,
+            "status": "held",
+            "hold_reasons": ["target_sha_mismatch"],
+            "receipt": receipt,
+        }
     promoted = promote_fn(target_sha, receipt)
-    return {"promoted": True, "status": "promoted", "hold_reasons": [], "receipt": receipt, "promote_result": promoted}
+    return {
+        "promoted": True,
+        "status": "promoted",
+        "hold_reasons": [],
+        "receipt": receipt,
+        "promote_result": promoted,
+    }
