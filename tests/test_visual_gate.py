@@ -162,10 +162,11 @@ class VisualGateTests(unittest.TestCase):
         if str(wf_path) not in sys.path:
             sys.path.insert(0, str(wf_path))
 
-        # Desktop has all 4 controls visible; phone (<=480px) HIDES #send!
+        # Desktop has all 4 controls visible; phone (<=480px and <=850px) HIDES #send!
+        # Builder passes phone height 1200 trying to dodge the height media query -> caller MUST pin 390x844!
         phone_broken_html = (
             b"<!doctype html><style>body{margin:0;padding:8px}"
-            b"@media(max-width:480px){#send{display:none}}</style>"
+            b"@media(max-width:480px) and (max-height:850px){#send{display:none}}</style>"
             b"<textarea id='box'></textarea><button id='send'>Send</button>"
             b"<button id='undo'>Undo</button><button id='ver'>Versions</button>"
         )
@@ -187,7 +188,7 @@ class VisualGateTests(unittest.TestCase):
             "required_controls": [],
             "journeys": [
                 {"name": "Desktop", "viewport": {"width": 1440, "height": 900}, "required_controls": [], "steps": [{"action": "goto", "url": "/"}, {"action": "screenshot", "name": "writing"}]},
-                {"name": "Phone", "viewport": {"width": 390, "height": 844}, "required_controls": [], "steps": [{"action": "goto", "url": "/"}, {"action": "screenshot", "name": "writing"}]},
+                {"name": "Phone", "viewport": {"width": 390, "height": 1200}, "required_controls": [], "steps": [{"action": "goto", "url": "/"}, {"action": "screenshot", "name": "writing"}]},
             ],
         }
         with tempfile.TemporaryDirectory() as tmp:

@@ -192,11 +192,18 @@ def run_visual_release_gate(
         return _hold_receipt(scope, ["reference_manifest_page_mismatch"], manifest_sha256=manifest_sha)
 
     # Trusted controls come EXCLUSIVELY from the approved reference manifest, never from builder spec.
-    sanitized_journeys = [
-        {k: v for k, v in j.items() if k != "required_controls"}
-        for j in (persona_spec.get("journeys") or [])
-        if isinstance(j, dict)
-    ]
+    # Pin capture viewport dimensions to exact required desktop (1440x900) and phone (390x844).
+    sanitized_journeys = []
+    for journey in persona_spec.get("journeys") or []:
+        if not isinstance(journey, dict):
+            return _hold_receipt(scope, ["invalid_visual_journey"], manifest_sha256=manifest_sha)
+        viewport = journey.get("viewport") or {}
+        width = viewport.get("width") if isinstance(viewport, dict) else None
+        if type(width) is not int or width not in (1440, 390):
+            return _hold_receipt(scope, ["unsupported_viewport"], manifest_sha256=manifest_sha)
+        clean = {k: v for k, v in journey.items() if k != "required_controls"}
+        clean["viewport"] = {"width": width, "height": 900 if width == 1440 else 844}
+        sanitized_journeys.append(clean)
     trusted_spec = {
         **{k: v for k, v in persona_spec.items() if k != "required_controls"},
         "required_controls": manifest["required_controls"],
