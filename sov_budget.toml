@@ -27,4 +27,5 @@ capabilities = [
   { id = "filmstudio-api-routes", note = "FilmStudio FastAPI routes, preview serving, and Bearer-authenticated pull-only worker claim/complete endpoints" },
   { id = "filmstudio-glb-worker", note = "Standalone stdlib Bombadil pull-only worker with strict binary glTF 2.0 (.glb) validator" },
   { id = "agent-handoff-inbox", note = "Shared Agent Handoff Inbox UI and sov-agile HTTP bridge for cross-agent coordination" },
+  { id = "visual-release-gate", note = "Trusted manifest caller enforcing required_controls, pinned viewports, and release-graph hold" },
 ]
