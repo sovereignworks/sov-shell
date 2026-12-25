@@ -102,7 +102,7 @@ def test_four_app_plugin_composition_and_local_acp_tool_loop(
         # Real cover created BEFORE adversarial turn so zero-mutation assertion is non-vacuous!
         cov_c = host.call_tool(
             "cover.create_project",
-            {"brief": {"title": "Saltmarsh", "author": "Ken", "genre": "Mystery"}},
+            {"brief": {"title": "Saltmarsh", "author": "A. Writer", "genre": "Mystery"}},
             scope="cover:new",
         )
         real_cover_pid = cov_c["result"]["project"]["project_id"]
@@ -453,7 +453,7 @@ def test_zero_code_change_fifth_pack_and_sandboxed_acp_handoff(
 
         cov_c = host.call_tool(
             "cover.create_project",
-            {"brief": {"title": "Lock Test", "author": "Ken", "genre": "Mystery"}},
+            {"brief": {"title": "Lock Test", "author": "A. Writer", "genre": "Mystery"}},
             scope="cover:new",
         )
         lock_pid = cov_c["result"]["project"]["project_id"]

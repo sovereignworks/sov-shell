@@ -38,7 +38,7 @@ function makeBundle() {
   return {
     work: { id: "w1", title: "Bell", doc_type: "short_story", target_words: 1000, genre: "Naval",
             premise: "p", logline: "l", universal_truth: "t", outline_style: "short_story_5beat",
-            world_id: "world1", phase: "drafting", draft_number: 1, authors: ["Mark"],
+            world_id: "world1", phase: "drafting", draft_number: 1, authors: ["A. Writer"],
             trim_size: "6x9", paper_stock: "cream", estimated_pages: 24, spine_width_in: 0.1 },
     world: { id: "world1", name: "North Atlantic" },
     sections: [sec1, sec2],

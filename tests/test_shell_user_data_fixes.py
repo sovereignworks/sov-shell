@@ -91,7 +91,7 @@ function makeBundle() {
   return {
     work: { id: "w1", title: "Glass Harbor", doc_type: "novel", target_words: 80000, genre: "Mystery",
             premise: "p", logline: "l", universal_truth: "t", outline_style: "three_act",
-            world_id: "world1", phase: "drafting", draft_number: 1, authors: ["Mark"],
+            world_id: "world1", phase: "drafting", draft_number: 1, authors: ["A. Writer"],
             trim_size: "6x9", paper_stock: "cream", estimated_pages: 24, spine_width_in: 0.1 },
     world: { id: "world1", name: "Harbor World" },
     sections: [{ id: "s1", title: "Scene One", act_title: "Act I", chapter_title: "Chapter 1",
@@ -132,7 +132,7 @@ const ctx = {
     const method = (opts.method || "GET").toUpperCase();
     const body = opts.body ? JSON.parse(opts.body) : null;
     calls.push({ method, url, body });
-    if (url === "/api/vault/home") return { ok: true, json: async () => ({ works: [makeBundle().work], author: { pen_name: "Mark", co_authors: [] } }) };
+    if (url === "/api/vault/home") return { ok: true, json: async () => ({ works: [makeBundle().work], author: { pen_name: "A. Writer", co_authors: [] } }) };
     if (url === "/api/status") return { ok: true, json: async () => ({ pending_approvals: 0, lanes: [] }) };
     if (url === "/api/vault/works/w1") return { ok: true, json: async () => ({ bundle: makeBundle() }) };
     if (method === "PATCH" && url === "/api/vault/sections/s1") {

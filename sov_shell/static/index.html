@@ -34,6 +34,7 @@
   .pill.accent { background: var(--accent-soft); border-color: #bfdbfe; color: var(--accent); font-weight: 600; }
   .pill.purple { background: var(--purple-soft); border-color: #ddd6fe; color: var(--purple); font-weight: 600; }
   .pill.dark { background: var(--text); border-color: var(--text); color: #fff; font-weight: 600; }
+  .pill.err { background: #fef2f2; border-color: #fecaca; color: #b91c1c; font-weight: 600; }
 
   /* Topbar */
   .topbar { position: sticky; top: 0; z-index: 40; min-height: 54px; padding: 6px 16px; background: rgba(250,249,246,.94); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -185,13 +186,27 @@
     .inbox-body-row, .inbox-reply-row { flex-wrap: wrap; }
     .inbox-body-row textarea, .inbox-reply-row input { flex: 1 1 100%; min-width: 0; }
     .rail, .onboard-chat-card { position: static; height: auto; max-height: none; min-height: 460px; border-left: none; }
-    .mobile-nav { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
-    .mobile-nav button { flex: 1; }
+    .mobile-nav { display: flex; gap: 5px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
+    .mobile-nav button { flex: 1; font-size: 11.5px; padding: 5px 6px; white-space: nowrap; }
     .m-hide { display: none !important; }
-    .topbar { padding: 8px 10px; height: auto; gap: 6px; }
-    .work-select { max-width: 150px; }
+    body:not(.mobile-tools-open) .stepper-wrap,
+    body:not(.mobile-tools-open) .outline-col,
+    body:not(.mobile-tools-open) #paneDraft > .card,
+    body:not(.mobile-tools-open) #pinnedSwainSummary,
+    body:not(.mobile-tools-open) #draftBeforeScenes,
+    body:not(.mobile-tools-open) #btnBackfillSwain,
+    body:not(.mobile-tools-open) #btnFocus,
+    body:not(.mobile-tools-open) #btnArchiveSec,
+    body:not(.mobile-tools-open) #liveSyncPill,
+    body:not(.mobile-tools-open) #draftPill { display: none !important; }
+    body:not(.mobile-tools-open) #activeDraftEditor label:has(#secPov) { display: none !important; }
+    #activeDraftEditor { padding: 10px 12px; }
+    #secTitle { font-size: 16px !important; min-width: 120px !important; flex: 1 1 140px !important; padding: 2px 0 !important; }
+    .topbar { padding: 5px 8px; min-height: 40px; height: auto; gap: 4px; }
+    .topbar button, .topbar select { padding: 4px 7px; font-size: 12px; }
+    .work-select { max-width: 135px; }
     #btnToggleRail { display: none; }
-    .canvas, .onboard-wrap { padding: 12px; }
+    .canvas, .onboard-wrap { padding: 8px; }
   }
 </style>
 </head>
@@ -204,12 +219,12 @@
     <span id="draftPill" class="pill dark hidden">Draft 1</span>
   </div>
   <div class="top-right">
-    <button id="btnOpenFilmStudio" type="button" title="FilmStudio visual production & Bombadil worker queue">FilmStudio</button>
-    <button id="btnOpenInbox" type="button" title="Shared Agent Handoff Inbox (Neon / Helm / FilmStudio)">Agent Inbox</button>
+    <button id="btnOpenFilmStudio" class="hidden" type="button" title="FilmStudio visual production & Bombadil worker queue">FilmStudio</button>
+    <button id="btnOpenInbox" class="hidden" type="button" title="Shared Agent Handoff Inbox (Neon / Helm / FilmStudio)">Agent Inbox</button>
     <span id="liveSyncPill" class="pill" title="Live synchronization with external MCP/CLI agents">○ Syncing</span>
     <button id="btnUndo" type="button" title="Undo last change">↶ Undo</button>
     <button id="btnRedo" type="button" title="Redo">↷</button>
-    <button id="approvalBadge" class="pill ok" type="button">0 Pending</button>
+    <button id="approvalBadge" class="pill ok hidden" type="button">0 Pending</button>
     <button id="btnToggleRail" class="hidden" type="button">Story Coach</button>
   </div>
 </header>
@@ -331,7 +346,7 @@
       <div class="field"><label for="inboxRecipient">To Agent</label><input id="inboxRecipient" value="helm" placeholder="helm / neon / all" /></div>
       <div class="field"><label for="inboxTopic">Topic</label><input id="inboxTopic" placeholder="e.g. Provision filmstudio caller" /></div>
       <div class="field"><label for="inboxRefId">Ref ID</label><input id="inboxRefId" placeholder="filmstudio-glb-check-01" /></div>
-      <label class="edition-toggle" style="padding-bottom:8px;"><input id="inboxNeedsApproval" type="checkbox" /> Needs Mark Approval</label>
+      <label class="edition-toggle" style="padding-bottom:8px;"><input id="inboxNeedsApproval" type="checkbox" /> Needs owner approval</label>
     </div>
     <div class="inbox-body-row">
       <textarea id="inboxBody" rows="2" placeholder="Write handoff message or specification pointer..."></textarea>
@@ -458,8 +473,9 @@
   </section>
 
   <div id="mobileNav" class="mobile-nav">
-    <button id="mTabCanvas" class="primary" type="button">Workspace</button>
-    <button id="mTabRail" type="button">Story Coach</button>
+    <button id="mTabCanvas" class="primary" type="button">Write</button>
+    <button id="mToggleTools" type="button" aria-expanded="false">Stages &amp; Outline</button>
+    <button id="mTabRail" type="button">Coach</button>
   </div>
 
   <div id="viewStudio" class="workspace">
@@ -557,6 +573,7 @@
                   <strong style="font-size:16px;">Scene &amp; Sequel Card</strong>
                   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                     <label class="edition-toggle" style="font-size:12px;"><input id="swNoSequel" type="checkbox" /><span>No Sequel (Fast Cut / POV Switch)</span></label>
+                    <span id="cardSaveStatus" class="pill hidden" role="status" aria-live="polite"></span>
                     <button id="btnSaveSwain" class="primary" type="button">Save Card</button>
                     <button id="btnCutSwain" class="danger-soft" type="button">Cut</button>
                   </div>
@@ -617,6 +634,7 @@
                     <span id="secWords" class="pill ok">0 words</span>
                     <button id="btnBackfillSwain" class="soft" type="button">✦ Fill Beats from Prose</button>
                     <button id="btnFocus" type="button">Focus</button>
+                    <span id="proseSaveStatus" class="pill hidden" role="status" aria-live="polite"></span>
                     <button id="btnSaveSec" class="primary" type="button">Save Prose</button>
                     <button id="btnArchiveSec" class="danger-soft" type="button">Cut</button>
                   </div>
@@ -856,8 +874,44 @@ function saveCodexStoryMap() {
 
 const cardSave = { revision: 0, pending: null };
 const proseSave = { revision: 0, pending: null };
+const autoSaveTimers = {};
+const AUTO_SAVE_DELAY_MS = 2200;
+
+function savedTimeLabel() {
+  return `Saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+}
+
+function setSaveStatus(elId, kind, text) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (kind === "hidden") {
+    el.className = "pill hidden";
+    el.textContent = "";
+    if (typeof el.setAttribute === "function") el.setAttribute("role", "status");
+    return;
+  }
+  el.className = kind === "ok" ? "pill ok" : kind === "err" ? "pill err" : kind === "warn" ? "pill warn" : "pill";
+  if (typeof el.setAttribute === "function") el.setAttribute("role", kind === "err" ? "alert" : "status");
+  el.textContent = text;
+}
+
+function scheduleAutoSave(key, flushFn) {
+  clearTimeout(autoSaveTimers[key]);
+  autoSaveTimers[key] = setTimeout(() => {
+    autoSaveTimers[key] = null;
+    flushFn().catch(() => undefined);
+  }, AUTO_SAVE_DELAY_MS);
+}
+
 function setSwainDirty(flag) {
-  if (flag) cardSave.revision++;
+  if (flag) {
+    cardSave.revision++;
+    setSaveStatus("cardSaveStatus", "warn", "Unsaved");
+    scheduleAutoSave("card", () => flushDirtySwain(false));
+  } else {
+    clearTimeout(autoSaveTimers.card);
+    autoSaveTimers.card = null;
+  }
   state.swainDirty = Boolean(flag);
   const btn = document.getElementById("btnSaveSwain");
   if (btn) btn.textContent = state.swainDirty ? "Save Card *" : "Save Card";
@@ -886,16 +940,28 @@ function syncUiState() {
 }
 
 function setProseDirty(flag) {
-  if (flag) proseSave.revision++;
+  if (flag) {
+    proseSave.revision++;
+    setSaveStatus("proseSaveStatus", "warn", "Unsaved");
+    scheduleAutoSave("prose", () => flushDirtyProse(false));
+  } else {
+    clearTimeout(autoSaveTimers.prose);
+    autoSaveTimers.prose = null;
+  }
   state.proseDirty = Boolean(flag);
   const btn = document.getElementById("btnSaveSec");
   if (btn) btn.textContent = state.proseDirty ? "Save Prose *" : "Save Prose";
 }
 
-async function flushSection(editor, save, markDirty, dirty, force) {
+async function flushSection(editor, save, markDirty, dirty, force, statusId, timerKey) {
   if ((!dirty && !force) || !state.activeSectionId || !state.bundle) return false;
+  if (timerKey) {
+    clearTimeout(autoSaveTimers[timerKey]);
+    autoSaveTimers[timerKey] = null;
+  }
   if (editor.pending) return editor.pending;
   const section = state.activeSectionId;
+  setSaveStatus(statusId, "busy", "Saving...");
   editor.pending = (async () => {
     // Only one write at a time. Preserve edits typed while the response was in flight.
     while (state.activeSectionId === section) {
@@ -905,21 +971,26 @@ async function flushSection(editor, save, markDirty, dirty, force) {
       state.bundle = response.bundle;
       if (revision === editor.revision) {
         markDirty(false);
+        setSaveStatus(statusId, "ok", savedTimeLabel());
         return true;
       }
     }
     return false;
   })();
   try { return await editor.pending; }
+  catch (err) {
+    setSaveStatus(statusId, "err", "Save failed — text kept; click Save to retry");
+    throw err;
+  }
   finally { editor.pending = null; }
 }
 
 function flushDirtyProse(force = false) {
-  return flushSection(proseSave, saveProseSnapshot, setProseDirty, state.proseDirty, force);
+  return flushSection(proseSave, saveProseSnapshot, setProseDirty, state.proseDirty, force, "proseSaveStatus", "prose");
 }
 
 function flushDirtySwain(force = false) {
-  return flushSection(cardSave, saveCardSnapshot, setSwainDirty, state.swainDirty, force);
+  return flushSection(cardSave, saveCardSnapshot, setSwainDirty, state.swainDirty, force, "cardSaveStatus", "card");
 }
 
 async function saveProseSnapshot(section) {
@@ -1128,6 +1199,14 @@ function populateLaneSelects(st) {
   }
 }
 
+function applyOperatorChrome(isOp) {
+  state.isOperator = Boolean(isOp);
+  for (const id of ["btnOpenFilmStudio", "btnOpenInbox", "approvalBadge"]) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("hidden", !state.isOperator);
+  }
+}
+
 function renderStatusHeader(st) {
   if (!st) return;
   state.status = st;
@@ -1142,13 +1221,14 @@ function renderStatusHeader(st) {
   const pend = st.pending_approvals || [];
   const ab = document.getElementById("approvalBadge");
   ab.textContent = `${pend.length} Pending`;
-  ab.className = "pill " + (pend.length ? "warn" : "ok");
+  ab.className = "pill " + (pend.length ? "warn" : "ok") + (state.isOperator ? "" : " hidden");
   document.getElementById("installedAppsList").innerHTML = packs.map(p => `<div class="card" style="margin:0;padding:12px;"><strong>${esc(p.name)}</strong><div class="small muted" style="margin-top:4px;">${(p.tools || []).length} actions available</div></div>`).join("");
 }
 
 async function loadHome() {
   const data = await apiGet("/api/vault/home");
   state.home = data;
+  applyOperatorChrome(Boolean(data.is_operator));
   renderStatusHeader(data.status);
   const a = data.author || {};
   const byline = [a.pen_name, ...(a.co_authors || [])].filter(Boolean).join(" & ");
@@ -1672,6 +1752,11 @@ function renderWorkspace(b) {
     const seqBreakEl = document.getElementById("secChapBreakBeforeSeq");
     if (seqBreakEl) seqBreakEl.checked = Boolean(sw.chapter_break_before_sequel);
     document.getElementById("secSequelWrap").classList.toggle("hidden", noSeq);
+    if (state._renderedSectionId !== activeSec.id) {
+      setSaveStatus("proseSaveStatus", "hidden", "");
+      setSaveStatus("cardSaveStatus", "hidden", "");
+      state._renderedSectionId = activeSec.id;
+    }
     setProseDirty(false);
     document.getElementById("secWords").textContent = `${activeSec.word_count} words`;
     const pin = document.getElementById("pinnedSwainSummary");
@@ -1997,7 +2082,7 @@ function openAddBibleModal(prefill = {}) {
         <option value="event">Historical Event</option><option value="note">Freeform Idea / Note</option>
       </select></div>
       <div class="field"><label>Canon Tier</label><select id="eCanonTier"><option value="primary">Primary Canon</option><option value="secondary">Secondary (Guest / Mythos)</option><option value="apocrypha">Apocrypha (Non-Canon)</option></select></div>
-      <div class="field"><label>Contributor (optional)</label><input id="eContrib" placeholder="e.g. Mark Cromwell" /></div>
+      <div class="field"><label>Contributor (optional)</label><input id="eContrib" placeholder="e.g. A. Writer" /></div>
     </div>
     <div class="field" style="margin-bottom:8px;"><label>Title / Name</label><input id="eName" value="${esc(prefill.name || "")}" placeholder="e.g. Captain Vance, Clark Ashton Smith Quote, or 1970 Destroyer CIC" /></div>
     <div class="field-grid">
@@ -2340,6 +2425,12 @@ document.getElementById("mTabCanvas").addEventListener("click", () => {
   document.getElementById("studioCanvas").classList.remove("m-hide");
   document.getElementById("assistantRail").classList.add("m-hide");
   document.getElementById("mTabCanvas").classList.add("primary"); document.getElementById("mTabRail").classList.remove("primary");
+});
+document.getElementById("mToggleTools").addEventListener("click", () => {
+  const open = document.body.classList.toggle("mobile-tools-open");
+  const btn = document.getElementById("mToggleTools");
+  if (typeof btn.setAttribute === "function") btn.setAttribute("aria-expanded", String(open));
+  btn.textContent = open ? "Hide Stages & Outline" : "Stages & Outline";
 });
 document.getElementById("mTabRail").addEventListener("click", () => {
   document.getElementById("studioCanvas").classList.add("m-hide");
@@ -2699,7 +2790,7 @@ async function loadAgentInbox() {
   listEl.innerHTML = items.length ? items.map(h => `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-        <div><strong>${esc(h.topic)}</strong> <span class="pill accent wrap-pill">${esc(h.sender_id)} → ${esc(h.recipient)}</span> <span class="pill ${h.status === "open" ? "warn" : "ok"}">${esc(h.status)}</span> ${h.needs_human_approval ? `<span class="pill purple">Needs Mark Approval</span>` : ""} ${h.ref_id ? `<span class="pill wrap-pill">${esc(h.ref_id)}</span>` : ""}</div>
+        <div><strong>${esc(h.topic)}</strong> <span class="pill accent wrap-pill">${esc(h.sender_id)} → ${esc(h.recipient)}</span> <span class="pill ${h.status === "open" ? "warn" : "ok"}">${esc(h.status)}</span> ${h.needs_human_approval ? `<span class="pill purple">Needs owner approval</span>` : ""} ${h.ref_id ? `<span class="pill wrap-pill">${esc(h.ref_id)}</span>` : ""}</div>
         <span class="small muted">${esc(String(h.created_at || "").slice(0, 19))}</span>
       </div>
       <div class="small inbox-text" style="margin-bottom:8px;">${esc(h.body)}</div>

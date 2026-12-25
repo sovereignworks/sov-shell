@@ -106,7 +106,7 @@ let releaseWorkAGet = null;
 
 function makeBundle(workId, title, inc1 = 1, inc2 = 1) {
   return {
-    work: { id: workId, title, doc_type: "novel", target_words: 80000, genre: "Mystery", authors: ["Ken"], trim_size: "6x9", paper_stock: "cream", estimated_pages: 100, spine_width_in: 0.25 },
+    work: { id: workId, title, doc_type: "novel", target_words: 80000, genre: "Mystery", authors: ["A. Writer"], trim_size: "6x9", paper_stock: "cream", estimated_pages: 100, spine_width_in: 0.25 },
     lifecycle: { current_stage: "planning", unlocked_stage: "planning", draft_number: 1, active_percent: 50, active_checks: [], stages: [{ id: "prewriting", state: "completed", locked: false }, { id: "planning", state: "current", locked: false }], outline_styles: {} },
     sections: [
       { id: "s1", title: "Scene One", act_title: "Act I", chapter_title: "Ch 1", beat_type: "scene", word_count: 10, prose: "Alpha prose", include_in_edition: inc1, swain: {} },
@@ -126,7 +126,7 @@ async function fakeFetch(url, init = {}) {
   const ok = data => ({ ok: true, status: 200, statusText: "OK", json: async () => data });
 
   if (url === "/api/vault/home") {
-    return ok({ author: { pen_name: "Ken", co_authors: [] }, status: { packs: [], pending_approvals: [] }, works: [{ id: "wA", title: "Work Alpha", doc_type: "novel", phase: "planning", authors: ["Ken"], word_count: 22, estimated_pages: 1, milestone_count: 0 }] });
+    return ok({ author: { pen_name: "A. Writer", co_authors: [] }, status: { packs: [], pending_approvals: [] }, works: [{ id: "wA", title: "Work Alpha", doc_type: "novel", phase: "planning", authors: ["A. Writer"], word_count: 22, estimated_pages: 1, milestone_count: 0 }] });
   }
   if (url === "/api/vault/works/wA") {
     if (delayNextWorkAGet) {
