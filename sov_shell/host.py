@@ -83,11 +83,15 @@ def _resolve_pack_dirs(pack_dirs: Sequence[str | Path] | None = None) -> list[Pa
 def _seed_demo_novel(sf: Any) -> tuple[int, int]:
     """Seed one demo novel on first boot for local dogfooding."""
     with sf() as s:
-        existing_u = s.query(codex_db.User).order_by(codex_db.User.id.asc()).first()
-        if existing_u is not None:
-            st = s.query(codex_db.Story).filter_by(owner_id=existing_u.id, archived=False).first()
-            if st is not None:
-                return int(existing_u.id), int(st.id)
+        st = (
+            s.query(codex_db.Story)
+            .filter_by(archived=False)
+            .order_by(codex_db.Story.id.asc())
+            .first()
+        )
+        if st is not None:
+            return int(st.owner_id), int(st.id)
+        existing_u = s.query(codex_db.User).filter_by(username="writer").first()
         u = existing_u or codex_db.User(
             username="writer",
             display_name="A. Writer",
