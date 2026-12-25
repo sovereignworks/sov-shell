@@ -144,7 +144,14 @@ class ShellEventBus:
 
 def _ensure_act(host: MegaAppHost, story_id: int, act_ids: dict[str, int], title: str) -> int:
     if title not in act_ids:
-        created = host.handlers["codex.add_section"]({"story_id": story_id, "title": title})
+        created = host.handlers["codex.add_section"](
+            {
+                "story_id": story_id,
+                "title": title,
+                "actor_type": "human",
+                "actor_id": "vault-import",
+            }
+        )
         act_ids[title] = int(created["section_id"])
     return act_ids[title]
 
@@ -186,28 +193,32 @@ def _import_one_section(host: MegaAppHost, story_id: int, act_id: int, sec: dict
         }
     )
     unit_id = int(unit["unit_id"])
-    with host.vault._lock:
-        host.vault._conn.execute(
-            "INSERT OR REPLACE INTO codex_scene_links (story_id, codex_scene_id, work_id, section_id) VALUES (?, ?, ?, ?)",
-            (story_id, unit_id, str(sec["work_id"]), str(sec["id"])),
-        )
-        host.vault._commit()
     if sw:
         _apply_swain_sequel_and_day(host, unit_id, sw)
-    if not (prose := str(sec.get("prose") or "").strip()):
-        return 0
-    return int(
-        host.handlers["codex.write_unit_prose"](
-            {
-                "story_id": story_id,
-                "unit_id": unit_id,
-                "prose_text": prose,
-                "actor_type": "human",
-                "actor_id": "vault-import",
-            }
-        ).get("word_count")
-        or 0
-    )
+    from sov_shell.world_sync import prose_stamp
+
+    prose = str(sec.get("prose") or "").strip()
+    words = 0
+    if prose:
+        words = int(
+            host.handlers["codex.write_unit_prose"](
+                {
+                    "story_id": story_id,
+                    "unit_id": unit_id,
+                    "prose_text": prose,
+                    "actor_type": "human",
+                    "actor_id": "vault-import",
+                }
+            ).get("word_count")
+            or 0
+        )
+    with host.vault._lock:
+        host.vault._conn.execute(
+            "INSERT OR REPLACE INTO codex_scene_links (story_id, codex_scene_id, work_id, section_id, prose_base) VALUES (?, ?, ?, ?, ?)",
+            (story_id, unit_id, str(sec["work_id"]), str(sec["id"]), prose_stamp(prose)),
+        )
+        host.vault._commit()
+    return words
 
 
 def _import_entries(host: MegaAppHost, story_id: int, entries: list[dict[str, Any]]) -> int:
