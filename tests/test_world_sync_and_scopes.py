@@ -240,6 +240,9 @@ def test_writer_prose_merge_and_ui_save_serialization() -> None:
     )
     assert merge_pulled_prose("Agent draft.", "Original prose.", base) == "Original prose."
     assert merge_pulled_prose("Human rewrite.", "Agent draft.", base) == "Human rewrite."
+    assert merge_pulled_prose("", "Fresh Codex prose.", None) == "Fresh Codex prose."
+    merged_legacy = merge_pulled_prose("Writer text.", "Codex text.", None)
+    assert "Writer text." in merged_legacy and "Codex text." in merged_legacy
     with pytest.raises(ValueError, match="Pull paused"):
         merge_pulled_prose("Unrelated edit.", "Original prose.", base)
     html = (Path(__file__).resolve().parents[1] / "sov_shell" / "static" / "index.html").read_text(
@@ -249,3 +252,121 @@ def test_writer_prose_merge_and_ui_save_serialization() -> None:
     assert "function renderSectionOutline(" in html
     assert "const cardSave = { revision: 0, pending: null };" in html
     assert "const proseSave = { revision: 0, pending: null };" in html
+
+
+def test_sync_codex_pull_stamps_legacy_backfill_rollback_and_actor(tmp_path: Path) -> None:
+    from codex_app.db import CodexChangeset, Scene
+    from sqlalchemy import select
+
+    from sov_shell.lifecycle import ensure_lifecycle_columns
+
+    client, hdr = _boot(tmp_path)
+    with client:
+        host = client.app.state.host
+        work_id = client.post(
+            "/api/vault/works",
+            headers=hdr,
+            json={"title": "Saltmarsh Sync", "doc_type": "short_story"},
+        ).json()["bundle"]["work"]["id"]
+        s1 = client.post(
+            f"/api/vault/works/{work_id}/sections",
+            headers=hdr,
+            json={"title": "Scene One", "prose": "Base one."},
+        ).json()["section"]["id"]
+        s2 = client.post(
+            f"/api/vault/works/{work_id}/sections",
+            headers=hdr,
+            json={"title": "Scene Two", "prose": "Base two."},
+        ).json()["section"]["id"]
+        story_id = client.post(f"/api/vault/works/{work_id}/export-to-codex", headers=hdr).json()[
+            "story_id"
+        ]
+        # Verify vault-import human actor attribution on Codex changesets.
+        links = dict(
+            host.vault._conn.execute(
+                "SELECT section_id, codex_scene_id FROM codex_scene_links WHERE work_id=? AND story_id=?",
+                (work_id, story_id),
+            ).fetchall()
+        )
+        sc1_id, sc2_id = int(links[s1]), int(links[s2])
+        with host.codex_sf() as session:
+            scenes = {
+                int(sc.id): sc
+                for sc in session.scalars(select(Scene).where(Scene.story_id == story_id))
+            }
+            changesets = list(
+                session.scalars(select(CodexChangeset).where(CodexChangeset.story_id == story_id))
+            )
+            assert any(
+                cs.actor_type == "human" and cs.actor_id == "vault-import" for cs in changesets
+            )
+            v1, v2 = int(scenes[sc1_id].prose_version), int(scenes[sc2_id].prose_version)
+
+        # Simulate legacy DB row with prose_base=NULL changed on BOTH sides:
+        # pull must NEVER block and NEVER overwrite the writer's local text.
+        host.vault._conn.execute(
+            "UPDATE codex_scene_links SET prose_base=NULL WHERE work_id=?", (work_id,)
+        )
+        host.vault._conn.commit()
+        ensure_lifecycle_columns(host.vault._conn)
+        assert (
+            client.patch(
+                f"/api/vault/sections/{s1}",
+                headers=hdr,
+                json={"patch": {"prose": "Writer local edit one."}},
+            ).status_code
+            == 200
+        )
+        r1 = host.handlers["codex.write_unit_prose"](
+            {
+                "story_id": story_id,
+                "unit_id": sc1_id,
+                "prose_text": "Codex revised one.",
+                "expected_prose_version": v1,
+            }
+        )
+        pulled = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex", headers=hdr, json={"story_id": story_id}
+        )
+        assert pulled.status_code == 200
+        secs = {s["id"]: s["prose"] for s in pulled.json()["bundle"]["sections"]}
+        assert "Writer local edit one." in secs[s1]
+        assert "Codex revised one." in secs[s1]
+        s1_after_legacy = secs[s1]
+
+        # Now prose_base is stamped: a conflicting edit on Scene Two pauses pull and rolls back Scene One too.
+        assert (
+            client.patch(
+                f"/api/vault/sections/{s2}",
+                headers=hdr,
+                json={"patch": {"prose": "Local rewrite two."}},
+            ).status_code
+            == 200
+        )
+        host.handlers["codex.write_unit_prose"](
+            {
+                "story_id": story_id,
+                "unit_id": sc1_id,
+                "prose_text": "Codex third one.",
+                "expected_prose_version": int(r1.get("prose_version", v1 + 1)),
+            }
+        )
+        host.handlers["codex.write_unit_prose"](
+            {
+                "story_id": story_id,
+                "unit_id": sc2_id,
+                "prose_text": "Codex conflict two.",
+                "expected_prose_version": v2,
+            }
+        )
+        paused = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex", headers=hdr, json={"story_id": story_id}
+        )
+        assert paused.status_code == 422
+        assert "Pull paused" in paused.json()["detail"]
+        after = {
+            s["id"]: s["prose"]
+            for s in client.get(f"/api/vault/works/{work_id}").json()["bundle"]["sections"]
+        }
+        assert after[s1] == s1_after_legacy
+        assert after[s2] == "Local rewrite two."

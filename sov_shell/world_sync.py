@@ -216,25 +216,39 @@ def prose_stamp(text: str) -> str:
     return f"{len(text)}:{hashlib.sha256(text.encode()).hexdigest()}"
 
 
+def _is_disjoint_append(local: str, incoming: str, base: str) -> bool:
+    length = int(base.split(":", 1)[0])
+    suffix = local[length:]
+    return bool(
+        length
+        and incoming
+        and suffix
+        and suffix[0].isspace()
+        and prose_stamp(local[:length]) == base
+        and not incoming.endswith(suffix)
+        and not incoming.startswith(local[:length])
+    )
+
+
+def _merge_legacy_no_base(local: str, incoming: str) -> str:
+    """For migrated links with NULL prose_base, never block and never overwrite writer prose."""
+    if not incoming or local.startswith(incoming):
+        return local
+    if incoming.startswith(local):
+        return incoming
+    return f"{local}\n\n---\n[Codex pull]\n{incoming}"
+
+
 def merge_pulled_prose(local: str, incoming: str, base: str | None) -> str:
-    """Only carry forward a verified, disjoint sentence appended by the writer."""
-    if local == incoming or prose_stamp(local) == base:
+    """Merge Codex prose into Vault prose: identical, unchanged side, disjoint append, or non-destructive legacy NULL base."""
+    if local == incoming or not local or prose_stamp(local) == base:
         return incoming
     if prose_stamp(incoming) == base:
         return local
-    if base:
-        length = int(base.split(":", 1)[0])
-        suffix = local[length:]
-        if (
-            length
-            and incoming
-            and suffix
-            and suffix[0].isspace()
-            and prose_stamp(local[:length]) == base
-            and not incoming.endswith(suffix)
-            and not incoming.startswith(local[:length])
-        ):
-            return incoming + suffix
+    if base is None:
+        return _merge_legacy_no_base(local, incoming)
+    if _is_disjoint_append(local, incoming, base):
+        return incoming + local[int(base.split(":", 1)[0]) :]
     raise ValueError(
         "Pull paused. Compare local and Codex prose before replacing edits. No scenes changed."
     )
