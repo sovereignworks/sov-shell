@@ -854,7 +854,10 @@ function saveCodexStoryMap() {
   try { localStorage.setItem("sov_codex_story_map", JSON.stringify(state.codexStoryByWork)); } catch {}
 }
 
+const cardSave = { revision: 0, pending: null };
+const proseSave = { revision: 0, pending: null };
 function setSwainDirty(flag) {
+  if (flag) cardSave.revision++;
   state.swainDirty = Boolean(flag);
   const btn = document.getElementById("btnSaveSwain");
   if (btn) btn.textContent = state.swainDirty ? "Save Card *" : "Save Card";
@@ -883,13 +886,43 @@ function syncUiState() {
 }
 
 function setProseDirty(flag) {
+  if (flag) proseSave.revision++;
   state.proseDirty = Boolean(flag);
   const btn = document.getElementById("btnSaveSec");
   if (btn) btn.textContent = state.proseDirty ? "Save Prose *" : "Save Prose";
 }
 
-async function flushDirtyProse(force = false) {
-  if ((!state.proseDirty && !force) || !state.activeSectionId || !state.bundle) return false;
+async function flushSection(editor, save, markDirty, dirty, force) {
+  if ((!dirty && !force) || !state.activeSectionId || !state.bundle) return false;
+  if (editor.pending) return editor.pending;
+  const section = state.activeSectionId;
+  editor.pending = (async () => {
+    // Only one write at a time. Preserve edits typed while the response was in flight.
+    while (state.activeSectionId === section) {
+      const revision = editor.revision;
+      const response = await save(section);
+      if (!response || state.activeSectionId !== section) return false;
+      state.bundle = response.bundle;
+      if (revision === editor.revision) {
+        markDirty(false);
+        return true;
+      }
+    }
+    return false;
+  })();
+  try { return await editor.pending; }
+  finally { editor.pending = null; }
+}
+
+function flushDirtyProse(force = false) {
+  return flushSection(proseSave, saveProseSnapshot, setProseDirty, state.proseDirty, force);
+}
+
+function flushDirtySwain(force = false) {
+  return flushSection(cardSave, saveCardSnapshot, setSwainDirty, state.swainDirty, force);
+}
+
+async function saveProseSnapshot(section) {
   const titleEl = document.getElementById("secTitle");
   const povEl = document.getElementById("secPov");
   const proseEl = document.getElementById("secProse");
@@ -912,18 +945,14 @@ async function flushDirtyProse(force = false) {
   const nextSwain = { ...prevSw, sequel_prose: seqEl ? seqEl.value : "", ...seqBreakPatch };
   const patch = { title: titleEl.value.trim(), prose: proseEl.value, swain: nextSwain };
   if (povEl) patch.pov = povEl.value.trim();
-  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, { patch });
-  state.bundle = r.bundle;
-  setProseDirty(false);
-  return true;
+  return apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(section)}`, { patch });
 }
 
-async function flushDirtySwain(force = false) {
-  if ((!state.swainDirty && !force) || !state.activeSectionId || !state.bundle) return false;
-  const curSec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
+async function saveCardSnapshot(section) {
+  const curSec = (state.bundle.sections || []).find(s => s.id === section);
   const prevSw = (curSec && curSec.swain) || {};
   const noSeq = Boolean(document.getElementById("swNoSequel")?.checked);
-  const r = await apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(state.activeSectionId)}`, {
+  return apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(section)}`, {
     patch: {
       title: document.getElementById("swTitle").value.trim(), act_title: document.getElementById("swAct").value.trim(),
       beat_goal: document.getElementById("swGoalSum").value, beat_type: "scene",
@@ -940,9 +969,6 @@ async function flushDirtySwain(force = false) {
       }
     }
   });
-  state.bundle = r.bundle;
-  setSwainDirty(false);
-  return true;
 }
 
 async function flushDirtyEdits() {
@@ -1263,6 +1289,41 @@ function runLocalStyleCheck(text) {
   return issues;
 }
 
+function renderSectionOutline(b, lc) {
+  // Outline Tree (Stages 1-4: pure Acts -> Scenes & Sequels + POV badges + POV switch breaks!)
+  const sl = document.getElementById("sectionsList");
+  const budgetByAct = Object.fromEntries((lc.act_budgets || []).map(ab => [ab.act, ab]));
+  const acts = [...new Set((b.sections || []).map(s => s.act_title || "Act I"))];
+  let seq = 0, prevOutlineSec = null;
+  sl.innerHTML = acts.map(act => {
+    const aSecs = (b.sections || []).filter(s => (s.act_title || "Act I") === act);
+    const ab = budgetByAct[act];
+    const actWc = aSecs.reduce((acc, x) => acc + (x.word_count || 0), 0);
+    const metaTxt = ab ? `${ab.percent}% · ${actWc}/${ab.target_words}w` : `${aSecs.length} · ${actWc}w`;
+    return `<div class="act-head"><span>${esc(act)}</span><span style="font-size:10.5px;opacity:.85;">${esc(metaTxt)}</span></div>` + aSecs.map(s => {
+      seq += 1;
+      const povDiv = isPovSwitch(prevOutlineSec, s)
+        ? `<div class="outline-pov-break" title="POV switch: ${esc(prevOutlineSec.pov)} → ${esc(s.pov)}">• • •</div>` : "";
+      const chBadge = (s.chapter_title || "").trim() ? `<span class="pill accent" style="padding:1px 5px;font-size:9.5px;">Ch</span>` : "";
+      prevOutlineSec = s;
+      const excluded = s.include_in_edition === 0 || s.include_in_edition === false;
+      const noSeq = Boolean((s.swain || {}).no_sequel);
+      const povSub = (s.pov || "").trim();
+      return povDiv + `<div class="list-item ${s.id === state.activeSectionId ? "active" : ""}" data-sid="${esc(s.id)}">
+        <span style="min-width:0;overflow:hidden;">
+          <span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>S${String(seq).padStart(2, "0")}</strong> ${esc(s.title)}</span>
+          ${povSub ? `<span style="display:block;font-size:10.5px;color:#6d28d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">POV: ${esc(povSub)}</span>` : ""}
+        </span>
+        <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">${chBadge}${excluded ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Note</span>` : ""}${noSeq ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Cut</span>` : ""}<span class="small muted">${s.word_count}w</span></span>
+      </div>`;
+    }).join("");
+  }).join("") || `<div class="small muted">No scenes yet. Click + Scene to start writing!</div>`;
+  sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", async () => {
+    await flushDirtyEdits();
+    state.activeSectionId = el.dataset.sid; state.showBible = false; renderWorkspace(state.bundle);
+  }));
+}
+
 function renderWorkspace(b) {
   const w = b.work, lc = b.lifecycle;
   document.getElementById("studioMetaPill").textContent = `${w.doc_type.replace("_", " ")} · ${(w.target_words || 0).toLocaleString()}w${w.genre ? " · " + w.genre : ""}`;
@@ -1329,38 +1390,7 @@ function renderWorkspace(b) {
   document.getElementById("stageEditorialWrap").classList.toggle("hidden", st !== "editing");
   document.getElementById("stagePublishingWrap").classList.toggle("hidden", st !== "publishing");
 
-  // Outline Tree (Stages 1-4: pure Acts -> Scenes & Sequels + POV badges + POV switch breaks!)
-  const sl = document.getElementById("sectionsList");
-  const budgetByAct = Object.fromEntries((lc.act_budgets || []).map(ab => [ab.act, ab]));
-  const acts = [...new Set((b.sections || []).map(s => s.act_title || "Act I"))];
-  let seq = 0, prevOutlineSec = null;
-  sl.innerHTML = acts.map(act => {
-    const aSecs = (b.sections || []).filter(s => (s.act_title || "Act I") === act);
-    const ab = budgetByAct[act];
-    const actWc = aSecs.reduce((acc, x) => acc + (x.word_count || 0), 0);
-    const metaTxt = ab ? `${ab.percent}% · ${actWc}/${ab.target_words}w` : `${aSecs.length} · ${actWc}w`;
-    return `<div class="act-head"><span>${esc(act)}</span><span style="font-size:10.5px;opacity:.85;">${esc(metaTxt)}</span></div>` + aSecs.map(s => {
-      seq += 1;
-      const povDiv = isPovSwitch(prevOutlineSec, s)
-        ? `<div class="outline-pov-break" title="POV switch: ${esc(prevOutlineSec.pov)} → ${esc(s.pov)}">• • •</div>` : "";
-      const chBadge = (s.chapter_title || "").trim() ? `<span class="pill accent" style="padding:1px 5px;font-size:9.5px;">Ch</span>` : "";
-      prevOutlineSec = s;
-      const excluded = s.include_in_edition === 0 || s.include_in_edition === false;
-      const noSeq = Boolean((s.swain || {}).no_sequel);
-      const povSub = (s.pov || "").trim();
-      return povDiv + `<div class="list-item ${s.id === state.activeSectionId ? "active" : ""}" data-sid="${esc(s.id)}">
-        <span style="min-width:0;overflow:hidden;">
-          <span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>S${String(seq).padStart(2, "0")}</strong> ${esc(s.title)}</span>
-          ${povSub ? `<span style="display:block;font-size:10.5px;color:#6d28d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">POV: ${esc(povSub)}</span>` : ""}
-        </span>
-        <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">${chBadge}${excluded ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Note</span>` : ""}${noSeq ? `<span class="pill" style="padding:1px 5px;font-size:10px;">Cut</span>` : ""}<span class="small muted">${s.word_count}w</span></span>
-      </div>`;
-    }).join("");
-  }).join("") || `<div class="small muted">No scenes yet. Click + Scene to start writing!</div>`;
-  sl.querySelectorAll(".list-item").forEach(el => el.addEventListener("click", async () => {
-    await flushDirtyEdits();
-    state.activeSectionId = el.dataset.sid; state.showBible = false; renderWorkspace(state.bundle);
-  }));
+  renderSectionOutline(b, lc);
 
   // Bible & Research Binder mini & full (active entries only; superseded facts remain in Vault history)
   const activeBible = (b.entries || []).filter(e => (e.status || "active") === "active");
@@ -2171,14 +2201,29 @@ document.getElementById("btnSaveChapters").addEventListener("click", async () =>
   await openWork(state.activeWorkId);
 });
 
-document.getElementById("btnSaveSwain").addEventListener("click", async () => {
-  if (await flushDirtySwain(true)) renderActiveView();
-});
+async function saveSection(flush) {
+  try {
+    if (await flush(true)) renderActiveView();
+  } catch {
+    alert("Save failed. Keep this page open and try saving again.");
+  }
+}
+document.getElementById("btnSaveSwain").addEventListener("click", () => saveSection(flushDirtySwain));
 
 async function addNewBeat(btype) {
+  const { _navSeq, activeSectionId, bundle, showBible } = state;
   const r = await apiMut("POST", `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/sections`, {
     title: btype === "sequel" ? "New Sequel" : "New Scene", beat_type: btype, beat_goal: "Define beat goal..."
   });
+  if (state._navSeq !== _navSeq) return;
+  // A newer save or navigation owns the editor. Only update the outline.
+  if (state.bundle !== bundle || state.activeSectionId !== activeSectionId ||
+      state.showBible !== showBible || hasUnsavedEdits()) {
+    if (state.bundle === bundle) state.bundle = r.bundle;
+    else if (!state.bundle.sections.some(s => s.id === r.section.id)) state.bundle.sections.push(r.section);
+    renderSectionOutline(state.bundle, state.bundle.lifecycle);
+    return;
+  }
   state.bundle = r.bundle; state.activeSectionId = r.section.id; state.showBible = false; renderActiveView();
 }
 document.getElementById("btnAddScene").addEventListener("click", async () => { await flushDirtyEdits(); await addNewBeat("scene"); });
@@ -2196,9 +2241,7 @@ document.getElementById("btnPlanModeDoc").addEventListener("click", async () => 
 document.getElementById("btnPlanModeSingle").addEventListener("click", async () => { await flushDirtyEdits(); state.planViewMode = "single"; renderWorkspace(state.bundle); });
 document.getElementById("btnDraftModeDoc").addEventListener("click", async () => { await flushDirtyEdits(); state.draftViewMode = "doc"; renderWorkspace(state.bundle); });
 document.getElementById("btnDraftModeSingle").addEventListener("click", async () => { await flushDirtyEdits(); state.draftViewMode = "single"; renderWorkspace(state.bundle); });
-document.getElementById("btnSaveSec").addEventListener("click", async () => {
-  if (await flushDirtyProse(true)) renderActiveView();
-});
+document.getElementById("btnSaveSec").addEventListener("click", () => saveSection(flushDirtyProse));
 document.getElementById("btnBackfillSwain").addEventListener("click", async () => {
   await flushDirtyEdits();
   const sec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);

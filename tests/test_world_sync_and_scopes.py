@@ -227,3 +227,25 @@ def test_vault_canon_tiering_and_identity_safe_codex_pull(tmp_path: Path) -> Non
         assert p_a2["created_scenes"] == 0 and p_b2["created_scenes"] == 0
         assert len(p_a2["bundle"]["sections"]) == a_before
         assert len(p_b2["bundle"]["sections"]) == a_before
+
+
+def test_writer_prose_merge_and_ui_save_serialization() -> None:
+    import pytest
+
+    from sov_shell.world_sync import merge_pulled_prose, prose_stamp
+
+    base = prose_stamp("Agent draft.")
+    assert merge_pulled_prose("Agent draft. Human line.", "Original prose.", base) == (
+        "Original prose. Human line."
+    )
+    assert merge_pulled_prose("Agent draft.", "Original prose.", base) == "Original prose."
+    assert merge_pulled_prose("Human rewrite.", "Agent draft.", base) == "Human rewrite."
+    with pytest.raises(ValueError, match="Pull paused"):
+        merge_pulled_prose("Unrelated edit.", "Original prose.", base)
+    html = (Path(__file__).resolve().parents[1] / "sov_shell" / "static" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    assert "async function flushSection(" in html
+    assert "function renderSectionOutline(" in html
+    assert "const cardSave = { revision: 0, pending: null };" in html
+    assert "const proseSave = { revision: 0, pending: null };" in html
