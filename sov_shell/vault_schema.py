@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import sqlite3
 from datetime import UTC, datetime
@@ -194,17 +195,25 @@ def compute_diagnostics(
     return diags + _section_warnings(sections, fact_years)
 
 
+def _default_author_config() -> tuple[str, list[str]]:
+    pen = (os.environ.get("SOV_SHELL_DEFAULT_PEN_NAME") or "").strip() or "A. Writer"
+    raw_co = os.environ.get("SOV_SHELL_DEFAULT_CO_AUTHORS") or ""
+    return pen, [c.strip() for c in raw_co.split(",") if c.strip()]
+
+
 def seed_vault_if_empty(conn: sqlite3.Connection) -> None:
     if conn.execute("SELECT COUNT(*) FROM author_profiles").fetchone()[0]:
         return
     ts = now_iso()
+    pen_name, co_authors = _default_author_config()
+    byline_authors = [pen_name, *co_authors]
     conn.execute(
         "INSERT INTO author_profiles (id, pen_name, bio, co_authors_json, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
         (
             "default",
-            "Ken Cromwell",
-            "Fantasy and historical fiction author.",
-            json.dumps(["Charles Cromwell"]),
+            pen_name,
+            "Fiction author.",
+            json.dumps(co_authors),
             ts,
             ts,
         ),
@@ -258,7 +267,7 @@ def seed_vault_if_empty(conn: sqlite3.Connection) -> None:
             "draft",
             "The Lantern at Saltmarsh",
             "A Coastal Gothic Mystery",
-            json.dumps(["Ken Cromwell", "Charles Cromwell"]),
+            json.dumps(byline_authors),
             "world_saltmarsh",
             "A keeper discovers her late father's fog lantern signals something beneath the tide.",
             "Secrets kept to protect the people we love eventually demand their own tide.",

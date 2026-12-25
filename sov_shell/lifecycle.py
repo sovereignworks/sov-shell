@@ -28,7 +28,7 @@ LEGACY_PHASE_MAP = {
 
 OUTLINE_STYLES: dict[str, dict[str, Any]] = {
     "swain_scene_sequel": {
-        "name": "Ken's Swain Scene & Sequel",
+        "name": "Swain Scene & Sequel",
         "best_for": ("novel", "short_story"),
         "summary": "Acts/Movements -> Chapters -> Scene (Goal, Conflict, Disaster) & Sequel (Emotion, Thought, Decision, Action to New Goal).",
         "starter_beats": [

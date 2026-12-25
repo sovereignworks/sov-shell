@@ -71,11 +71,11 @@ def test_vault_canon_tiering_and_identity_safe_codex_pull(tmp_path: Path) -> Non
         sec_res = client.post(
             f"/api/vault/entries/{ent['id']}/canon-tier",
             headers=hdr,
-            json={"canon_tier": "secondary", "contributed_by": "Mark Cromwell"},
+            json={"canon_tier": "secondary", "contributed_by": "B. Coauthor"},
         )
         assert sec_res.status_code == 200
         assert sec_res.json()["entry"]["canon_tier"] == "secondary"
-        assert sec_res.json()["entry"]["contributed_by"] == "Mark Cromwell"
+        assert sec_res.json()["entry"]["contributed_by"] == "B. Coauthor"
 
         prom_res = client.post(
             f"/api/vault/entries/{ent['id']}/canon-tier",

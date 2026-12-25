@@ -322,7 +322,11 @@ def test_importer_acts_swain_exclusion_atomic_proposals_and_sse_coverage(tmp_pat
                         "payload": {
                             "tool": "cover.create_project",
                             "arguments": {
-                                "brief": {"title": "Saltmarsh", "author": "Ken", "genre": "Mystery"}
+                                "brief": {
+                                    "title": "Saltmarsh",
+                                    "author": "A. Writer",
+                                    "genre": "Mystery",
+                                }
                             },
                             "scope": "cover:new",
                         },
@@ -345,7 +349,7 @@ def test_importer_acts_swain_exclusion_atomic_proposals_and_sse_coverage(tmp_pat
         # 4c. Read-only cover.get_project in a failed batch NEVER undoes a pre-existing Cover project!
         created_cov = client.app.state.host.call_tool(  # type: ignore[attr-defined]
             "cover.create_project",
-            {"brief": {"title": "PreExisting", "author": "Ken", "genre": "Mystery"}},
+            {"brief": {"title": "PreExisting", "author": "A. Writer", "genre": "Mystery"}},
             scope="cover:new",
         )
         existing_pid = created_cov["result"]["project"]["project_id"]

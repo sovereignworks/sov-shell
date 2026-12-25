@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
 
-from fastapi import Cookie, FastAPI, Header, HTTPException
+from fastapi import Cookie, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from sov_shell.coach import (
@@ -378,14 +379,24 @@ def _handle_vault_intent(host: MegaAppHost, req: IntentReq) -> dict[str, Any]:
     }
 
 
+def _is_operator_request(request: Request) -> bool:
+    raw = os.environ.get("SOV_SHELL_OPERATOR_USERS", "")
+    ops = {u.strip().lower() for u in raw.split(",") if u.strip()}
+    hdr = os.environ.get("SOV_SHELL_TRUSTED_IDENTITY_HEADER", "").strip()
+    return bool(ops and hdr and (request.headers.get(hdr) or "").strip().lower() in ops)
+
+
 def _register_vault_crud_routes(
     app: FastAPI, host: MegaAppHost, check_session: Any, check_mutation: Any, run_or_http: Any
 ) -> None:
     @app.get("/api/vault/home")
-    def vault_home(sov_shell_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    def vault_home(
+        request: Request, sov_shell_session: str | None = Cookie(default=None)
+    ) -> dict[str, Any]:
         check_session(sov_shell_session)
         return {
             "ok": True,
+            "is_operator": _is_operator_request(request),
             "author": host.vault.get_author_profile(),
             "works": host.vault.list_works(),
             "worlds": host.vault.list_worlds(),

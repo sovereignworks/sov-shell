@@ -72,7 +72,7 @@ def test_shared_world_35_command_parity_and_http_lifecycle(tmp_path: Path) -> No
             "codex.create_world",
             {
                 "name": "New Paladin Order",
-                "primary_author": "Ken Cromwell",
+                "primary_author": "A. Writer",
                 "description": "Shared fantasy universe of Medias.",
             },
             "",
@@ -114,7 +114,7 @@ def test_shared_world_35_command_parity_and_http_lifecycle(tmp_path: Path) -> No
                 "name": "The Paladin Order",
                 "summary": "Primary canon oath of Medias.",
                 "canon_tier": "primary",
-                "contributed_by": "Ken Cromwell",
+                "contributed_by": "A. Writer",
             },
             f"world:{wid}",
         )
@@ -147,9 +147,9 @@ def test_shared_world_35_command_parity_and_http_lifecycle(tmp_path: Path) -> No
                 "world_id": wid,
                 "entry_type": "character",
                 "name": "Brother Aldric",
-                "summary": "Wandering archivist from Mark's short story.",
+                "summary": "Wandering archivist from a guest short story.",
                 "canon_tier": "secondary",
-                "contributed_by": "Mark Cromwell",
+                "contributed_by": "B. Coauthor",
                 "origin_story_id": sid,
             },
             f"world:{wid}",
@@ -167,7 +167,7 @@ def test_shared_world_35_command_parity_and_http_lifecycle(tmp_path: Path) -> No
                 "name": "The Paladin Order",
                 "summary": "Abbey local rumor about the Order.",
                 "canon_tier": "secondary",
-                "contributed_by": "Mark Cromwell",
+                "contributed_by": "B. Coauthor",
                 "origin_story_id": sid,
                 "overrides_entry_id": prim_id,
             },
@@ -180,7 +180,7 @@ def test_shared_world_35_command_parity_and_http_lifecycle(tmp_path: Path) -> No
         assert eff["The Paladin Order"]["summary"] == "Abbey local rumor about the Order."
         assert eff["Brother Aldric"]["canon_tier"] == "secondary"
 
-        # 4. Steward promotes Mark's Secondary character to Primary Canon; list_world_entries confirms both.
+        # 4. Steward promotes guest Secondary character to Primary Canon; list_world_entries confirms both.
         promoted = _cmd(
             client,
             hdr,
