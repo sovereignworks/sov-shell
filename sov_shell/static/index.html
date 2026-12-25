@@ -168,6 +168,9 @@
   .modal h3 { margin: 0 0 12px; font-size: 17px; }
   .plugin-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
   .live-banner { background: var(--warn-soft); border: 1px solid #fde68a; color: #92400e; border-radius: 9px; padding: 7px 11px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+  .conflict-panel { background: #fef2f2; border: 1.5px solid #fca5a5; color: #7f1d1d; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px; }
+  .conflict-panel strong { color: #991b1b; }
+  .conflict-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .edition-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none; }
   .edition-toggle input { width: auto; margin: 0; }
   .diff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
@@ -640,6 +643,18 @@
                   </div>
                 </div>
                 <div id="pinnedSwainSummary" class="swain-box" style="padding:9px 12px;font-size:12.5px;"></div>
+                <div id="conflictPanel" class="conflict-panel hidden" role="alert">
+                  <div><strong>This scene was changed in another window.</strong> Nothing was lost — both versions are shown below.</div>
+                  <div class="diff-grid">
+                    <div class="diff-col"><strong>Saved in other window:</strong><div id="conflictServerText" style="margin-top:4px;"></div></div>
+                    <div class="diff-col"><strong>Your edits here:</strong><div id="conflictLocalText" style="margin-top:4px;"></div></div>
+                  </div>
+                  <div class="conflict-actions">
+                    <button id="btnConflictKeepBoth" class="primary" type="button">Keep Both Versions</button>
+                    <button id="btnConflictKeepMine" type="button">Keep Only My Edits</button>
+                    <button id="btnConflictUseServer" type="button">Use Other Window's Text</button>
+                  </div>
+                </div>
                 <textarea id="secProse" class="prose-area auto-grow" placeholder="Write your scene prose here..."></textarea>
                 <div id="secSequelWrap" style="margin-top:12px;border-top:1px dashed var(--border);padding-top:10px;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
@@ -813,6 +828,8 @@ const state = {
   home: null, status: null, bundle: null, activeWorkId: null, activeSectionId: null,
   showBible: false, focusMode: false, proseDirty: false, swainDirty: false, _navSeq: 0,
   planViewMode: "doc", draftViewMode: "doc",
+  sectionVersions: {}, sectionUpdatedAt: {}, sectionConflict: null,
+  saveRetryFailed: { prose: false, card: false },
   chatsByWork: {}, selectedLane: "qwen-aule-local", lastUiStateKey: "", codexStoryByWork: {}
 };
 
@@ -875,7 +892,130 @@ function saveCodexStoryMap() {
 const cardSave = { revision: 0, pending: null };
 const proseSave = { revision: 0, pending: null };
 const autoSaveTimers = {};
+const autoRetryTimers = {};
 const AUTO_SAVE_DELAY_MS = 2200;
+const AUTO_RETRY_DELAY_MS = 2000;
+
+function syncSectionVersions(bundle) {
+  if (!bundle || !Array.isArray(bundle.sections)) return;
+  for (const s of bundle.sections) {
+    if (!s || !s.id) continue;
+    if (s.version) state.sectionVersions[s.id] = s.version;
+    if (s.updated_at) state.sectionUpdatedAt[s.id] = s.updated_at;
+  }
+}
+
+function clearAutoRetry(key) {
+  if (!key) return;
+  clearTimeout(autoRetryTimers[key]);
+  autoRetryTimers[key] = null;
+  state.saveRetryFailed[key] = false;
+}
+
+function scheduleAutoRetry(key, flushFn) {
+  if (!key) return;
+  state.saveRetryFailed[key] = true;
+  clearTimeout(autoRetryTimers[key]);
+  autoRetryTimers[key] = setTimeout(() => {
+    autoRetryTimers[key] = null;
+    if (state.sectionConflict) return;
+    if (key === "prose" && !state.proseDirty) return;
+    if (key === "card" && !state.swainDirty) return;
+    flushFn().catch(() => undefined);
+  }, AUTO_RETRY_DELAY_MS);
+}
+
+function retryFailedSaves() {
+  if (state.sectionConflict) return;
+  if (state.saveRetryFailed.prose && state.proseDirty && !proseSave.pending) {
+    flushDirtyProse(false).catch(() => undefined);
+  }
+  if (state.saveRetryFailed.card && state.swainDirty && !cardSave.pending) {
+    flushDirtySwain(false).catch(() => undefined);
+  }
+}
+
+function combineConflictText(serverText, localText) {
+  const a = String(serverText || "");
+  const b = String(localText || "");
+  if (a === b) return b;
+  if (!a.trim()) return b;
+  if (!b.trim()) return a;
+  return `${a}\n\n---\n\n${b}`;
+}
+
+function showSectionConflict(kind, sectionId, detail) {
+  const serverSec = (detail && detail.server_section) || {};
+  const curVer = (detail && detail.current_version) || serverSec.version || "";
+  const proseEl = document.getElementById("secProse");
+  const seqEl = document.getElementById("secSequelProse");
+  const titleEl = document.getElementById("secTitle");
+  state.sectionConflict = {
+    kind,
+    sectionId,
+    serverSection: serverSec,
+    currentVersion: curVer,
+    localProse: proseEl ? proseEl.value : "",
+    localSequel: seqEl ? seqEl.value : "",
+    localTitle: titleEl ? titleEl.value : "",
+  };
+  const panel = document.getElementById("conflictPanel");
+  const srvEl = document.getElementById("conflictServerText");
+  const locEl = document.getElementById("conflictLocalText");
+  if (srvEl) srvEl.textContent = serverSec.prose || "(empty)";
+  if (locEl) locEl.textContent = (proseEl ? proseEl.value : "") || "(empty)";
+  if (panel) panel.classList.remove("hidden");
+  hideExternalBanner();
+}
+
+function clearSectionConflict() {
+  state.sectionConflict = null;
+  const panel = document.getElementById("conflictPanel");
+  if (panel) panel.classList.add("hidden");
+}
+
+async function resolveSectionConflict(choice) {
+  const c = state.sectionConflict;
+  if (!c) return;
+  const secId = c.sectionId;
+  const srv = c.serverSection || {};
+  const proseEl = document.getElementById("secProse");
+  const seqEl = document.getElementById("secSequelProse");
+  const titleEl = document.getElementById("secTitle");
+  if (c.currentVersion) state.sectionVersions[secId] = c.currentVersion;
+  if (srv.updated_at) state.sectionUpdatedAt[secId] = srv.updated_at;
+  clearSectionConflict();
+  if (choice === "server") {
+    if (state.bundle && Array.isArray(state.bundle.sections)) {
+      const idx = state.bundle.sections.findIndex(s => s.id === secId);
+      if (idx >= 0) state.bundle.sections[idx] = srv;
+    }
+    syncSectionVersions(state.bundle);
+    setProseDirty(false);
+    setSwainDirty(false);
+    renderWorkspace(state.bundle);
+    setSaveStatus("proseSaveStatus", "ok", "Loaded other window's text");
+    return;
+  }
+  if (choice === "both" && proseEl) {
+    proseEl.value = combineConflictText(srv.prose, proseEl.value);
+    if (seqEl) {
+      const srvSeq = (srv.swain && srv.swain.sequel_prose) || "";
+      if (srvSeq !== seqEl.value) seqEl.value = combineConflictText(srvSeq, seqEl.value);
+    }
+    if (titleEl && srv.title && titleEl.value.trim() === (c.localTitle || "").trim() && srv.title !== titleEl.value.trim()) {
+      titleEl.value = srv.title;
+    }
+    autoGrow(proseEl);
+  }
+  if (c.kind === "card") {
+    setSwainDirty(true);
+    await saveSection(flushDirtySwain);
+  } else {
+    setProseDirty(true);
+    await saveSection(flushDirtyProse);
+  }
+}
 
 function savedTimeLabel() {
   return `Saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
@@ -906,11 +1046,14 @@ function scheduleAutoSave(key, flushFn) {
 function setSwainDirty(flag) {
   if (flag) {
     cardSave.revision++;
-    setSaveStatus("cardSaveStatus", "warn", "Unsaved");
-    scheduleAutoSave("card", () => flushDirtySwain(false));
+    if (!state.sectionConflict || state.sectionConflict.sectionId !== state.activeSectionId) {
+      setSaveStatus("cardSaveStatus", "warn", "Unsaved");
+      scheduleAutoSave("card", () => flushDirtySwain(false));
+    }
   } else {
     clearTimeout(autoSaveTimers.card);
     autoSaveTimers.card = null;
+    clearAutoRetry("card");
   }
   state.swainDirty = Boolean(flag);
   const btn = document.getElementById("btnSaveSwain");
@@ -942,11 +1085,18 @@ function syncUiState() {
 function setProseDirty(flag) {
   if (flag) {
     proseSave.revision++;
-    setSaveStatus("proseSaveStatus", "warn", "Unsaved");
-    scheduleAutoSave("prose", () => flushDirtyProse(false));
+    if (state.sectionConflict && state.sectionConflict.sectionId === state.activeSectionId) {
+      const locEl = document.getElementById("conflictLocalText");
+      const proseEl = document.getElementById("secProse");
+      if (locEl && proseEl) locEl.textContent = proseEl.value || "(empty)";
+    } else {
+      setSaveStatus("proseSaveStatus", "warn", "Unsaved");
+      scheduleAutoSave("prose", () => flushDirtyProse(false));
+    }
   } else {
     clearTimeout(autoSaveTimers.prose);
     autoSaveTimers.prose = null;
+    clearAutoRetry("prose");
   }
   state.proseDirty = Boolean(flag);
   const btn = document.getElementById("btnSaveSec");
@@ -969,7 +1119,10 @@ async function flushSection(editor, save, markDirty, dirty, force, statusId, tim
       const response = await save(section);
       if (!response || state.activeSectionId !== section) return false;
       state.bundle = response.bundle;
+      syncSectionVersions(state.bundle);
       if (revision === editor.revision) {
+        clearAutoRetry(timerKey);
+        if (state.sectionConflict && state.sectionConflict.sectionId === section) clearSectionConflict();
         markDirty(false);
         setSaveStatus(statusId, "ok", savedTimeLabel());
         return true;
@@ -979,7 +1132,14 @@ async function flushSection(editor, save, markDirty, dirty, force, statusId, tim
   })();
   try { return await editor.pending; }
   catch (err) {
-    setSaveStatus(statusId, "err", "Save failed — text kept; click Save to retry");
+    if (err && err.status === 409 && err.detail && err.detail.code === "section_conflict") {
+      clearAutoRetry(timerKey);
+      showSectionConflict(timerKey || "prose", section, err.detail);
+      setSaveStatus(statusId, "err", "Conflict — both versions kept; choose below");
+      throw err;
+    }
+    setSaveStatus(statusId, "err", "Save failed — text kept; will retry automatically");
+    scheduleAutoRetry(timerKey, () => (timerKey === "card" ? flushDirtySwain(false) : flushDirtyProse(false)));
     throw err;
   }
   finally { editor.pending = null; }
@@ -1016,14 +1176,16 @@ async function saveProseSnapshot(section) {
   const nextSwain = { ...prevSw, sequel_prose: seqEl ? seqEl.value : "", ...seqBreakPatch };
   const patch = { title: titleEl.value.trim(), prose: proseEl.value, swain: nextSwain };
   if (povEl) patch.pov = povEl.value.trim();
-  return apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(section)}`, { patch });
+  const payload = { patch };
+  if (state.sectionVersions[section]) payload.expected_version = state.sectionVersions[section];
+  return apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(section)}`, payload);
 }
 
 async function saveCardSnapshot(section) {
   const curSec = (state.bundle.sections || []).find(s => s.id === section);
   const prevSw = (curSec && curSec.swain) || {};
   const noSeq = Boolean(document.getElementById("swNoSequel")?.checked);
-  return apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(section)}`, {
+  const payload = {
     patch: {
       title: document.getElementById("swTitle").value.trim(), act_title: document.getElementById("swAct").value.trim(),
       beat_goal: document.getElementById("swGoalSum").value, beat_type: "scene",
@@ -1039,7 +1201,9 @@ async function saveCardSnapshot(section) {
         action_to_new_goal: document.getElementById("swAction").value, day_number: document.getElementById("swDay").value.trim()
       }
     }
-  });
+  };
+  if (state.sectionVersions[section]) payload.expected_version = state.sectionVersions[section];
+  return apiMut("PATCH", `/api/vault/sections/${encodeURIComponent(section)}`, payload);
 }
 
 async function flushDirtyEdits() {
@@ -1058,7 +1222,13 @@ async function apiGet(url) {
 async function apiMut(method, url, body) {
   const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Sov-Shell-Token": CSRF_TOKEN }, body: body === undefined ? undefined : JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.detail || r.statusText);
+  if (!r.ok) {
+    const msg = typeof d.detail === "string" ? d.detail : (d.detail && d.detail.message) || r.statusText;
+    const err = new Error(msg);
+    err.status = r.status;
+    err.detail = d.detail;
+    throw err;
+  }
   return d;
 }
 
@@ -1271,6 +1441,8 @@ async function openWork(workId, opts = {}) {
   const data = await apiGet(`/api/vault/works/${encodeURIComponent(workId)}`);
   if (state._navSeq !== navSeq) return;
   state.bundle = data.bundle;
+  syncSectionVersions(state.bundle);
+  clearSectionConflict();
   state.activeWorkId = workId;
   state.showBible = Boolean(opts.keepBible);
   if (!state.activeSectionId || !data.bundle.sections.some(s => s.id === state.activeSectionId)) {
@@ -1405,6 +1577,7 @@ function renderSectionOutline(b, lc) {
 }
 
 function renderWorkspace(b) {
+  syncSectionVersions(b);
   const w = b.work, lc = b.lifecycle;
   document.getElementById("studioMetaPill").textContent = `${w.doc_type.replace("_", " ")} · ${(w.target_words || 0).toLocaleString()}w${w.genre ? " · " + w.genre : ""}`;
 
@@ -1755,6 +1928,7 @@ function renderWorkspace(b) {
     if (state._renderedSectionId !== activeSec.id) {
       setSaveStatus("proseSaveStatus", "hidden", "");
       setSaveStatus("cardSaveStatus", "hidden", "");
+      clearSectionConflict();
       state._renderedSectionId = activeSec.id;
     }
     setProseDirty(false);
@@ -2289,11 +2463,14 @@ document.getElementById("btnSaveChapters").addEventListener("click", async () =>
 async function saveSection(flush) {
   try {
     if (await flush(true)) renderActiveView();
-  } catch {
-    alert("Save failed. Keep this page open and try saving again.");
+  } catch (err) {
+    if (err && err.status === 409) return;
   }
 }
 document.getElementById("btnSaveSwain").addEventListener("click", () => saveSection(flushDirtySwain));
+document.getElementById("btnConflictKeepBoth").addEventListener("click", () => resolveSectionConflict("both"));
+document.getElementById("btnConflictKeepMine").addEventListener("click", () => resolveSectionConflict("mine"));
+document.getElementById("btnConflictUseServer").addEventListener("click", () => resolveSectionConflict("server"));
 
 async function addNewBeat(btype) {
   const { _navSeq, activeSectionId, bundle, showBible } = state;
@@ -2439,7 +2616,12 @@ document.getElementById("mTabRail").addEventListener("click", () => {
 });
 
 document.getElementById("btnApplyExternalRefresh").addEventListener("click", async () => {
-  await flushDirtyEdits();
+  try {
+    await flushDirtyEdits();
+  } catch (err) {
+    if (err && err.status === 409) return;
+    throw err;
+  }
   hideExternalBanner();
   if (state.activeWorkId) await openWork(state.activeWorkId);
 });
@@ -2590,15 +2772,66 @@ function isReadOnlyCommand(cmd) {
 
 function connectShellEvents() {
   const pill = document.getElementById("liveSyncPill");
+  let refreshTimer = null;
+  let refreshing = false;
+  let refreshSeq = 0;
+  const refreshActiveWorkIfIdle = async () => {
+    if (refreshing || hasUnsavedEdits() || state.sectionConflict || proseSave.pending || cardSave.pending) return;
+    const targetWorkId = state.activeWorkId;
+    const startNavSeq = state._navSeq || 0;
+    const mySeq = ++refreshSeq;
+    refreshing = true;
+    try {
+      if (targetWorkId) {
+        const fresh = await apiGet(`/api/vault/works/${encodeURIComponent(targetWorkId)}`);
+        if (mySeq === refreshSeq && state._navSeq === startNavSeq && state.activeWorkId === targetWorkId && !hasUnsavedEdits() && !state.sectionConflict) {
+          state.bundle = fresh.bundle;
+          syncSectionVersions(state.bundle);
+          renderActiveView();
+        }
+      } else {
+        await loadHome();
+      }
+    } catch {} finally { refreshing = false; }
+  };
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("online", () => {
+      retryFailedSaves();
+      if (state.activeWorkId && !hasUnsavedEdits() && !state.sectionConflict) {
+        refreshActiveWorkIfIdle();
+      }
+    });
+    window.addEventListener("beforeunload", e => {
+      if (hasUnsavedEdits() || state.sectionConflict || state.saveRetryFailed.prose || state.saveRetryFailed.card) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        retryFailedSaves();
+        if (state.activeWorkId && !hasUnsavedEdits() && !state.sectionConflict) {
+          refreshActiveWorkIfIdle();
+        }
+      }
+    });
+  }
   if (typeof EventSource === "undefined") {
     if (pill) { pill.textContent = "○ Offline"; pill.className = "pill"; }
     return;
   }
-  let refreshTimer = null;
-  let refreshing = false;
-  let refreshSeq = 0;
+  let hadOpen = false;
   const es = new EventSource("/api/events");
-  es.onopen = () => { if (pill) { pill.textContent = "● Live Sync"; pill.className = "pill ok"; } };
+  es.onopen = () => {
+    if (pill) { pill.textContent = "● Live Sync"; pill.className = "pill ok"; }
+    retryFailedSaves();
+    if (hadOpen && state.activeWorkId && !hasUnsavedEdits() && !state.sectionConflict) {
+      refreshActiveWorkIfIdle();
+    }
+    hadOpen = true;
+  };
   es.onerror = () => { if (pill) { pill.textContent = "○ Reconnecting"; pill.className = "pill warn"; } };
   const onExternal = ev => {
     if (pill) { pill.textContent = "● Live Sync"; pill.className = "pill ok"; }
@@ -2607,33 +2840,31 @@ function connectShellEvents() {
     if (evt.event_type === "command_executed" && isReadOnlyCommand(evt.command)) return;
     if (evt.event_type === "vault_imported_to_codex" && state._selfExporting) return;
     if (evt.scope && state.activeWorkId && evt.scope.startsWith("work:") && evt.scope !== `work:${state.activeWorkId}`) return;
-    if (hasUnsavedEdits()) {
+    if (evt.event_type === "section_updated") {
+      if (proseSave.pending || cardSave.pending) {
+        Promise.allSettled([proseSave.pending, cardSave.pending]).then(() => {
+          const det2 = evt.detail || {};
+          if (det2.section_id && det2.version && state.sectionVersions[det2.section_id] === det2.version) return;
+          onExternal(ev);
+        });
+        return;
+      }
+      const det = evt.detail || {};
+      const sid = det.section_id || "";
+      if (sid && det.version && state.sectionVersions[sid] === det.version) return;
+      if (sid && det.updated_at && state.sectionUpdatedAt[sid] && det.updated_at <= state.sectionUpdatedAt[sid]) return;
+    }
+    if (hasUnsavedEdits() || state.sectionConflict) {
       const banner = document.getElementById("externalUpdateBanner");
       if (banner) banner.classList.remove("hidden");
       return;
     }
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(async () => {
-      if (refreshing || hasUnsavedEdits()) return;
-      const targetWorkId = state.activeWorkId;
-      const startNavSeq = state._navSeq || 0;
-      const mySeq = ++refreshSeq;
-      refreshing = true;
-      try {
-        if (targetWorkId) {
-          const fresh = await apiGet(`/api/vault/works/${encodeURIComponent(targetWorkId)}`);
-          if (mySeq === refreshSeq && state._navSeq === startNavSeq && state.activeWorkId === targetWorkId && !hasUnsavedEdits()) {
-            state.bundle = fresh.bundle;
-            renderActiveView();
-          }
-        } else {
-          await loadHome();
-        }
-      } catch {} finally { refreshing = false; }
-    }, 250);
+    refreshTimer = setTimeout(() => { refreshActiveWorkIfIdle(); }, 200);
   };
   es.addEventListener("command_executed", onExternal);
   es.addEventListener("vault_imported_to_codex", onExternal);
+  es.addEventListener("section_updated", onExternal);
 }
 
 /* --- FilmStudio SOV-APP v0 & Shared Agent Handoff Inbox --- */

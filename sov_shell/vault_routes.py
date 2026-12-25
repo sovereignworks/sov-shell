@@ -17,10 +17,12 @@ from sov_shell.coach import (
 )
 from sov_shell.host import MegaAppHost
 from sov_shell.lifecycle import advance_stage_op, apply_outline_style_op, start_next_draft_op
+from sov_shell.vault_schema import update_section_checked
 
 
 class WorkPatch(BaseModel):
     patch: dict[str, Any] = Field(default_factory=dict)
+    expected_version: str | None = None
 
 
 class IntentReq(BaseModel):
@@ -500,7 +502,32 @@ def _register_vault_section_routes(
         x_sov_shell_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_mutation(sov_shell_session, x_sov_shell_token)
-        sec = run_or_http(lambda: host.vault.update_section(section_id, body.patch))
+        sec, conflict = run_or_http(
+            lambda: update_section_checked(
+                host.vault, section_id, body.patch, body.expected_version
+            )
+        )
+        if conflict is not None:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "section_conflict",
+                    "message": "This scene was changed in another window. Both versions are kept — choose how to combine them.",
+                    "current_version": conflict.get("version", ""),
+                    "server_section": conflict,
+                },
+            )
+        if (bus := getattr(app.state, "event_bus", None)) is not None:
+            bus.publish(
+                "section_updated",
+                command="vault.update_section",
+                scope=f"work:{sec['work_id']}",
+                detail={
+                    "section_id": section_id,
+                    "version": sec.get("version", ""),
+                    "updated_at": sec.get("updated_at", ""),
+                },
+            )
         return {"ok": True, "section": sec, "bundle": host.vault.get_work_bundle(sec["work_id"])}
 
     @app.delete("/api/vault/sections/{section_id}")
