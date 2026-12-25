@@ -245,6 +245,8 @@ def test_writer_prose_merge_and_ui_save_serialization() -> None:
     assert "Writer text." in merged_legacy and "Codex text." in merged_legacy
     with pytest.raises(ValueError, match="Pull paused"):
         merge_pulled_prose("Unrelated edit.", "Original prose.", base)
+    with pytest.raises(ValueError, match="Pull paused"):
+        merge_pulled_prose("", "Original prose.", base)
     html = (Path(__file__).resolve().parents[1] / "sov_shell" / "static" / "index.html").read_text(
         encoding="utf-8"
     )
@@ -369,4 +371,22 @@ def test_sync_codex_pull_stamps_legacy_backfill_rollback_and_actor(tmp_path: Pat
             for s in client.get(f"/api/vault/works/{work_id}").json()["bundle"]["sections"]
         }
         assert after[s1] == s1_after_legacy
-        assert after[s2] == "Local rewrite two."
+        # Clearing local prose to empty while stamped must also pause (422) rather than overwrite.
+        assert (
+            client.patch(
+                f"/api/vault/sections/{s2}",
+                headers=hdr,
+                json={"patch": {"prose": ""}},
+            ).status_code
+            == 200
+        )
+        paused_blank = client.post(
+            f"/api/vault/works/{work_id}/sync-from-codex", headers=hdr, json={"story_id": story_id}
+        )
+        assert paused_blank.status_code == 422
+        assert "Pull paused" in paused_blank.json()["detail"]
+        after_blank = {
+            s["id"]: s["prose"]
+            for s in client.get(f"/api/vault/works/{work_id}").json()["bundle"]["sections"]
+        }
+        assert after_blank[s2] == ""

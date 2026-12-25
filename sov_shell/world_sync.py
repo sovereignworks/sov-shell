@@ -241,7 +241,7 @@ def _merge_legacy_no_base(local: str, incoming: str) -> str:
 
 def merge_pulled_prose(local: str, incoming: str, base: str | None) -> str:
     """Merge Codex prose into Vault prose: identical, unchanged side, disjoint append, or non-destructive legacy NULL base."""
-    if local == incoming or not local or prose_stamp(local) == base:
+    if local == incoming or (base is None and not local) or prose_stamp(local) == base:
         return incoming
     if prose_stamp(incoming) == base:
         return local
