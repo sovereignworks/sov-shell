@@ -201,6 +201,7 @@
     body:not(.mobile-tools-open) #btnFocus,
     body:not(.mobile-tools-open) #btnArchiveSec,
     body:not(.mobile-tools-open) #liveSyncPill,
+    body:not(.mobile-tools-open) #btnExportDocx,
     body:not(.mobile-tools-open) #draftPill { display: none !important; }
     body:not(.mobile-tools-open) #activeDraftEditor label:has(#secPov) { display: none !important; }
     #activeDraftEditor { padding: 10px 12px; }
@@ -227,6 +228,7 @@
     <span id="liveSyncPill" class="pill" title="Live synchronization with external MCP/CLI agents">○ Syncing</span>
     <button id="btnUndo" type="button" title="Undo last change">↶ Undo</button>
     <button id="btnRedo" type="button" title="Redo">↷</button>
+    <button id="btnExportDocx" class="hidden" type="button" title="Download whole story as Word .docx">↓ .docx</button>
     <button id="approvalBadge" class="pill ok hidden" type="button">0 Pending</button>
     <button id="btnToggleRail" class="hidden" type="button">Story Coach</button>
   </div>
@@ -1425,6 +1427,8 @@ function showHome() {
   hideExternalBanner();
   document.getElementById("workSelect").value = "";
   document.getElementById("draftPill").classList.add("hidden");
+  const expBtn = document.getElementById("btnExportDocx");
+  if (expBtn) expBtn.classList.add("hidden");
   document.getElementById("btnToggleRail").classList.add("hidden");
   document.getElementById("viewOnboarding").classList.add("hidden");
   document.getElementById("viewStudioShell").classList.add("hidden");
@@ -1474,6 +1478,8 @@ function renderActiveView() {
   document.getElementById("btnRedo").disabled = !b.redo_available;
   document.getElementById("draftPill").textContent = `Draft ${lc.draft_number}`;
   document.getElementById("draftPill").classList.remove("hidden");
+  const expBtn = document.getElementById("btnExportDocx");
+  if (expBtn) expBtn.classList.remove("hidden");
   document.getElementById("viewHome").classList.add("hidden");
   const fsView = document.getElementById("viewFilmStudio");
   if (fsView) fsView.classList.add("hidden");
@@ -2535,12 +2541,17 @@ async function openSectionHistoryModal() {
     listEl.querySelectorAll("[data-restore-ver]").forEach(btn => btn.addEventListener("click", async () => {
       const vid = btn.getAttribute("data-restore-ver");
       btn.disabled = true;
-      const r = await apiMut("POST", `/api/vault/sections/${encodeURIComponent(secId)}/history/restore`, { version_id: vid });
-      state.bundle = r.bundle;
-      syncSectionVersions(state.bundle);
-      closeModal();
-      renderActiveView();
-      setSaveStatus("proseSaveStatus", "ok", "Restored version (previous kept in History)");
+      try {
+        const r = await apiMut("POST", `/api/vault/sections/${encodeURIComponent(secId)}/history/restore`, { version_id: vid });
+        state.bundle = r.bundle;
+        syncSectionVersions(state.bundle);
+        closeModal();
+        renderActiveView();
+        setSaveStatus("proseSaveStatus", "ok", "Restored version (previous kept in History)");
+      } catch (err) {
+        btn.disabled = false;
+        setSaveStatus("proseSaveStatus", "err", `Restore failed: ${(err && err.message) || "try again"}`);
+      }
     }));
   }
 }
@@ -2585,6 +2596,14 @@ document.getElementById("btnUndo").addEventListener("click", async () => {
 document.getElementById("btnRedo").addEventListener("click", async () => {
   const r = await apiMut("POST", "/api/vault/redo", state.activeWorkId ? { work_id: state.activeWorkId } : {});
   if (r.ok && state.activeWorkId) await openWork(state.activeWorkId);
+});
+document.getElementById("btnExportDocx").addEventListener("click", async () => {
+  if (!state.activeWorkId) return;
+  try { await flushDirtyEdits(); } catch (err) { if (err && err.status === 409) return; }
+  const url = `/api/vault/works/${encodeURIComponent(state.activeWorkId)}/export/docx`;
+  if (typeof window !== "undefined" && window.location && typeof window.location.assign === "function") {
+    window.location.assign(url);
+  }
 });
 
 /* Stage 6 Cover & Press */
