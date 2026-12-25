@@ -638,6 +638,7 @@
                     <button id="btnBackfillSwain" class="soft" type="button">✦ Fill Beats from Prose</button>
                     <button id="btnFocus" type="button">Focus</button>
                     <span id="proseSaveStatus" class="pill hidden" role="status" aria-live="polite"></span>
+                    <button id="btnSecHistory" type="button">History</button>
                     <button id="btnSaveSec" class="primary" type="button">Save Prose</button>
                     <button id="btnArchiveSec" class="danger-soft" type="button">Cut</button>
                   </div>
@@ -2504,6 +2505,46 @@ document.getElementById("btnPlanModeSingle").addEventListener("click", async () 
 document.getElementById("btnDraftModeDoc").addEventListener("click", async () => { await flushDirtyEdits(); state.draftViewMode = "doc"; renderWorkspace(state.bundle); });
 document.getElementById("btnDraftModeSingle").addEventListener("click", async () => { await flushDirtyEdits(); state.draftViewMode = "single"; renderWorkspace(state.bundle); });
 document.getElementById("btnSaveSec").addEventListener("click", () => saveSection(flushDirtyProse));
+async function openSectionHistoryModal() {
+  if (!state.activeSectionId) return;
+  try { await flushDirtyEdits(); } catch (err) { if (err && err.status === 409) return; }
+  const secId = state.activeSectionId;
+  const data = await apiGet(`/api/vault/sections/${encodeURIComponent(secId)}/history`);
+  const versions = data.versions || [];
+  const fmtTs = iso => {
+    try { const d = new Date(iso); return isNaN(d.getTime()) ? iso : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+    catch { return iso || ""; }
+  };
+  const rowsHtml = versions.map(v => `
+    <div class="card" style="padding:10px 12px;margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+        <div><strong>${esc(fmtTs(v.created_at))}</strong> <span class="pill">${v.word_count} words</span> ${v.is_current ? '<span class="pill ok">Current</span>' : ""}</div>
+        ${v.is_current ? "" : `<button type="button" class="primary" data-restore-ver="${esc(v.version_id)}">Restore This Version</button>`}
+      </div>
+      <div class="small muted" style="white-space:pre-wrap;max-height:110px;overflow-y:auto;">${esc((v.prose || "").slice(0, 500) || "(empty)")}</div>
+    </div>`).join("") || `<p class="muted small">No earlier versions saved yet.</p>`;
+  showModal(`
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+      <h3 style="margin:0;">Scene Version History</h3>
+      <button type="button" onclick="closeModal()">Close</button>
+    </div>
+    <p class="small muted" style="margin-top:0;">Every saved edit of this scene is kept here. Restoring an older version keeps your current text in History so nothing is lost.</p>
+    <div id="secHistoryList">${rowsHtml}</div>`);
+  const listEl = document.getElementById("secHistoryList");
+  if (listEl && typeof listEl.querySelectorAll === "function") {
+    listEl.querySelectorAll("[data-restore-ver]").forEach(btn => btn.addEventListener("click", async () => {
+      const vid = btn.getAttribute("data-restore-ver");
+      btn.disabled = true;
+      const r = await apiMut("POST", `/api/vault/sections/${encodeURIComponent(secId)}/history/restore`, { version_id: vid });
+      state.bundle = r.bundle;
+      syncSectionVersions(state.bundle);
+      closeModal();
+      renderActiveView();
+      setSaveStatus("proseSaveStatus", "ok", "Restored version (previous kept in History)");
+    }));
+  }
+}
+document.getElementById("btnSecHistory").addEventListener("click", () => { openSectionHistoryModal().catch(() => undefined); });
 document.getElementById("btnBackfillSwain").addEventListener("click", async () => {
   await flushDirtyEdits();
   const sec = (state.bundle.sections || []).find(s => s.id === state.activeSectionId);
