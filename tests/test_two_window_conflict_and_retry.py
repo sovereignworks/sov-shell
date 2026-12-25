@@ -1,0 +1,306 @@
+"""Tests for two-window optimistic concurrency, live idle sync, auto-retry, and close warning."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+_NODE_CONFLICT_AND_RETRY_HARNESS = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+const html = fs.readFileSync(process.argv[1], "utf8");
+const m = html.match(/<script>([\s\S]*?)<\/script>/);
+if (!m) throw new Error("missing script tag");
+
+function makeClassList(initial = []) {
+  const set = new Set(initial);
+  return {
+    add: (...cs) => cs.forEach(c => set.add(c)),
+    remove: (...cs) => cs.forEach(c => set.delete(c)),
+    contains: c => set.has(c),
+    toggle: (c, force) => {
+      if (force === undefined) {
+        if (set.has(c)) { set.delete(c); return false; }
+        set.add(c); return true;
+      }
+      if (force) set.add(c); else set.delete(c);
+      return Boolean(force);
+    },
+  };
+}
+
+const els = {};
+function getEl(id) {
+  if (!els[id]) {
+    const attrs = {};
+    const listeners = {};
+    els[id] = {
+      id, value: "", textContent: "", innerHTML: "", checked: false, className: "",
+      style: {}, dataset: {}, classList: makeClassList(id === "conflictPanel" || id === "externalUpdateBanner" ? ["hidden"] : []),
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: k => attrs[k],
+      addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      trigger: async (ev, e = {}) => { for (const fn of listeners[ev] || []) await fn({ target: els[id], ...e }); },
+    };
+  }
+  return els[id];
+}
+
+const timers = new Map();
+let nextTimerId = 1;
+const winListeners = {};
+const docListeners = {};
+const sseListeners = {};
+const sseInstances = [];
+const body = { classList: makeClassList() };
+
+let serverProse = "Base text.";
+let serverVersion = "v1_initial";
+let serverUpdatedAt = "2026-12-25T02:00:00+00:00";
+let networkOffline = false;
+let patchBodies = [];
+
+function makeBundle() {
+  return {
+    work: { id: "w1", title: "Saltmarsh", doc_type: "novel", phase: "drafting", authors: ["A. Writer"], trim_size: "6x9", paper_stock: "cream", estimated_pages: 10, spine_width_in: 0.1 },
+    lifecycle: { current_stage: "drafting", unlocked_stage: "drafting", draft_number: 1, stages: [], checklist: [] },
+    sections: [
+      { id: "s1", work_id: "w1", title: "Scene 1", act_title: "Act I", prose: serverProse, word_count: serverProse.split(/\s+/).length, updated_at: serverUpdatedAt, version: serverVersion, swain: {} },
+    ],
+    world: { id: "wd1", name: "Coast", entries: [] },
+    milestones: [], scrapbook: [], diagnostics: [],
+  };
+}
+
+class FakeEventSource {
+  constructor(url) { this.url = url; sseInstances.push(this); }
+  addEventListener(type, fn) { (sseListeners[type] = sseListeners[type] || []).push(fn); }
+  close() {}
+}
+
+const ctx = {
+  console, Date, JSON, Math, Object, Array, String, Number, Boolean, Promise, Set, Map, Error,
+  encodeURIComponent,
+  setTimeout: (fn, ms) => { const id = nextTimerId++; timers.set(id, { fn, ms }); return id; },
+  clearTimeout: id => { timers.delete(id); },
+  localStorage: { getItem: () => null, setItem: () => {} },
+  alert: () => {},
+  confirm: () => true,
+  prompt: () => "",
+  EventSource: FakeEventSource,
+  window: {
+    addEventListener: (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); },
+  },
+  document: {
+    body,
+    visibilityState: "visible",
+    addEventListener: (ev, fn) => { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+    getElementById: getEl,
+    querySelector: sel => (sel === ".outline-col" ? getEl("_outline") : null),
+    querySelectorAll: () => [],
+  },
+  fetch: async (url, opts = {}) => {
+    if (networkOffline) throw new Error("TypeError: Failed to fetch");
+    if (url === "/api/vault/home") {
+      return { ok: true, status: 200, json: async () => ({ ok: true, is_operator: false, author: { pen_name: "A. Writer", co_authors: [] }, works: [], worlds: [], status: { packs: [], pending_approvals: [] } }) };
+    }
+    if (url === "/api/vault/works/w1") {
+      return { ok: true, status: 200, json: async () => ({ ok: true, bundle: makeBundle() }) };
+    }
+    if (opts.method === "PATCH" && url.includes("/api/vault/sections/s1")) {
+      const bodyObj = JSON.parse(opts.body);
+      patchBodies.push(bodyObj);
+      if (bodyObj.expected_version && bodyObj.expected_version !== serverVersion) {
+        return {
+          ok: false,
+          status: 409,
+          statusText: "Conflict",
+          json: async () => ({
+            detail: {
+              code: "section_conflict",
+              message: "This scene was changed in another window.",
+              current_version: serverVersion,
+              server_section: makeBundle().sections[0],
+            },
+          }),
+        };
+      }
+      serverProse = bodyObj.patch.prose;
+      serverVersion = "v" + (patchBodies.length + 1) + "_saved";
+      serverUpdatedAt = "2026-12-25T02:00:0" + Math.min(9, patchBodies.length) + "+00:00";
+      return { ok: true, status: 200, json: async () => ({ ok: true, section: makeBundle().sections[0], bundle: makeBundle() }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  },
+};
+
+const sctx = vm.createContext(ctx);
+vm.runInContext(m[1], sctx);
+
+function fireBeforeUnload() {
+  let prevented = false;
+  const ev = { returnValue: undefined, preventDefault: () => { prevented = true; } };
+  for (const fn of winListeners.beforeunload || []) fn(ev);
+  return { prevented, returnValue: ev.returnValue };
+}
+
+(async () => {
+  await sctx.openWork("w1");
+  assert.strictEqual(getEl("secProse").value, "Base text.");
+  assert.strictEqual(fireBeforeUnload().prevented, false, "clean page must not warn on close");
+
+  // 1. Simulate Window 1 saving on server while Window 2 still holds v1_initial.
+  serverProse = "Base text. WINDOW ONE.";
+  serverVersion = "v2_window1";
+  serverUpdatedAt = "2026-12-25T02:01:00+00:00";
+
+  // Window 2 types and attempts to save -> must send expected_version=v1_initial and get 409.
+  getEl("secProse").value = "Base text. WINDOW TWO.";
+  await getEl("secProse").trigger("input");
+  assert.strictEqual(fireBeforeUnload().prevented, true, "dirty edits must warn on close");
+
+  await getEl("btnSaveSec").trigger("click");
+  assert.strictEqual(patchBodies[0].expected_version, "v1_initial");
+  assert.strictEqual(getEl("conflictPanel").classList.contains("hidden"), false, "conflict panel must be visible");
+  assert(getEl("conflictServerText").textContent.includes("WINDOW ONE."));
+  assert(getEl("conflictLocalText").textContent.includes("WINDOW TWO."));
+  assert(getEl("proseSaveStatus").textContent.includes("Conflict"), getEl("proseSaveStatus").textContent);
+  assert(!getEl("proseSaveStatus").textContent.startsWith("Saved "), "conflict must never say Saved");
+  assert.strictEqual(getEl("proseSaveStatus").getAttribute("role"), "alert");
+  assert.strictEqual(serverProse, "Base text. WINDOW ONE.", "server text must not be overwritten");
+  assert.strictEqual(fireBeforeUnload().prevented, true, "unresolved conflict must warn on close");
+
+  // 2. Clicking Keep Both merges BOTH texts cleanly and saves with v2_window1.
+  await getEl("btnConflictKeepBoth").trigger("click");
+  assert.strictEqual(getEl("conflictPanel").classList.contains("hidden"), true, "conflict panel closes after resolution");
+  assert(serverProse.includes("WINDOW ONE."), "combined save must keep WINDOW ONE");
+  assert(serverProse.includes("WINDOW TWO."), "combined save must keep WINDOW TWO");
+  assert.strictEqual(patchBodies[1].expected_version, "v2_window1");
+  assert(getEl("proseSaveStatus").textContent.startsWith("Saved "), getEl("proseSaveStatus").textContent);
+  assert.strictEqual(fireBeforeUnload().prevented, false, "saved page must not warn on close");
+
+  // 3. Idle window automatically picks up another window's save via SSE section_updated.
+  serverProse = "Fresh update from Window 1.";
+  serverVersion = "v9_external";
+  serverUpdatedAt = "2026-12-25T02:05:00+00:00";
+  for (const fn of sseListeners.section_updated || []) {
+    fn({ data: JSON.stringify({ event_type: "section_updated", scope: "work:w1", detail: { section_id: "s1", version: serverVersion, updated_at: serverUpdatedAt } }) });
+  }
+  assert(timers.size >= 1, "expected debounced SSE refresh timer");
+  for (const [tid, job] of [...timers.entries()]) {
+    timers.delete(tid);
+    await job.fn();
+  }
+  await new Promise(r => setImmediate(r));
+  assert.strictEqual(getEl("secProse").value, "Fresh update from Window 1.");
+
+  // 4. Offline save fails, keeps text, schedules auto-retry, and auto-saves on window online event.
+  networkOffline = true;
+  getEl("secProse").value = "Typed while offline.";
+  await getEl("secProse").trigger("input");
+  for (const [tid, job] of [...timers.entries()]) {
+    timers.delete(tid);
+    job.fn();
+  }
+  await vm.runInContext("proseSave.pending", sctx).catch(() => undefined);
+  assert(getEl("proseSaveStatus").textContent.includes("Save failed"), getEl("proseSaveStatus").textContent);
+  assert.strictEqual(getEl("secProse").value, "Typed while offline.");
+  assert.strictEqual(fireBeforeUnload().prevented, true, "failed offline save must warn on close");
+  assert(timers.size >= 1, "failed save must schedule automatic retry timer");
+
+  // Restore network and fire online event -> must save automatically without clicking Save!
+  networkOffline = false;
+  for (const fn of winListeners.online || []) fn({});
+  await vm.runInContext("proseSave.pending", sctx);
+  assert.strictEqual(serverProse, "Typed while offline.");
+  assert(getEl("proseSaveStatus").textContent.startsWith("Saved "), getEl("proseSaveStatus").textContent);
+  assert.strictEqual(fireBeforeUnload().prevented, false, "auto-retried save clears close warning");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+
+def _new_client(tmp_path: Path) -> tuple[Any, Any, str]:
+    from fastapi.testclient import TestClient
+
+    from sov_shell.web import create_app
+
+    app = create_app(data_dir=tmp_path / "data")
+    client = TestClient(app, base_url="http://127.0.0.1")
+    client.get("/")
+    return app, client, app.state.csrf_token
+
+
+def test_section_optimistic_concurrency_and_event_broadcast(tmp_path: Path) -> None:
+    app, client, csrf = _new_client(tmp_path)
+    headers = {"X-Sov-Shell-Token": csrf}
+
+    work_res = client.get("/api/vault/works/work_saltmarsh")
+    assert work_res.status_code == 200
+    sec0 = work_res.json()["bundle"]["sections"][0]
+    sec_id = sec0["id"]
+    v0 = sec0["version"]
+    assert isinstance(v0, str) and len(v0) == 16
+
+    # Window 1 saves with matching expected_version -> 200 + new version + SSE event published.
+    r1 = client.patch(
+        f"/api/vault/sections/{sec_id}",
+        headers=headers,
+        json={"patch": {"prose": sec0["prose"] + " WINDOW ONE."}, "expected_version": v0},
+    )
+    assert r1.status_code == 200
+    v1 = r1.json()["section"]["version"]
+    assert v1 != v0
+    evts = [e for e in app.state.event_bus.since(0) if e["event_type"] == "section_updated"]
+    assert evts and evts[-1]["scope"] == "work:work_saltmarsh"
+    assert evts[-1]["detail"]["section_id"] == sec_id
+    assert evts[-1]["detail"]["version"] == v1
+
+    # Window 2 saves with stale v0 -> 409 Conflict, Window 1 text intact!
+    r2 = client.patch(
+        f"/api/vault/sections/{sec_id}",
+        headers=headers,
+        json={"patch": {"prose": sec0["prose"] + " WINDOW TWO."}, "expected_version": v0},
+    )
+    assert r2.status_code == 409
+    detail = r2.json()["detail"]
+    assert detail["code"] == "section_conflict"
+    assert detail["current_version"] == v1
+    assert "WINDOW ONE." in detail["server_section"]["prose"]
+
+    # Confirm SQLite still has Window 1's text untouched.
+    check = client.get("/api/vault/works/work_saltmarsh").json()["bundle"]["sections"][0]
+    assert check["prose"].endswith("WINDOW ONE.")
+    assert check["version"] == v1
+
+    # Resolving conflict by saving combined text with v1 succeeds.
+    combined = check["prose"] + "\n\n---\n\n" + sec0["prose"] + " WINDOW TWO."
+    r3 = client.patch(
+        f"/api/vault/sections/{sec_id}",
+        headers=headers,
+        json={"patch": {"prose": combined}, "expected_version": v1},
+    )
+    assert r3.status_code == 200
+    assert "WINDOW ONE." in r3.json()["section"]["prose"]
+    assert "WINDOW TWO." in r3.json()["section"]["prose"]
+
+
+def test_conflict_idle_sync_retry_and_beforeunload_in_node() -> None:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node unavailable")
+    html_path = Path(__file__).resolve().parents[1] / "sov_shell" / "static" / "index.html"
+    proc = subprocess.run(
+        [node, "-e", _NODE_CONFLICT_AND_RETRY_HARNESS, str(html_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"Node UI test failed:\n{proc.stdout}\n{proc.stderr}"

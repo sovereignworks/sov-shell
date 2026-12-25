@@ -15,9 +15,10 @@ from sov_shell.web import create_app
 
 _NODE_HARNESS = r"""
 const assert = require("assert");
+const fs = require("fs");
 const vm = require("vm");
 
-const scriptSrc = process.env.SHELL_SCRIPT;
+const scriptSrc = fs.readFileSync(process.env.SHELL_SCRIPT_PATH, "utf8");
 const ids = new Map();
 
 class ClassList {
@@ -314,7 +315,9 @@ def test_shell_agent_native_ui_behaviors_in_node(tmp_path: Path) -> None:
     )
     assert syn.returncode == 0, f"JS syntax error: {syn.stderr}"
 
-    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "SHELL_SCRIPT": scripts[-1]}
+    script_file = tmp_path / "shell_script.js"
+    script_file.write_text(scripts[-1], encoding="utf-8")
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "SHELL_SCRIPT_PATH": str(script_file)}
     proc = subprocess.run(
         ["node", "-e", _NODE_HARNESS], env=env, text=True, capture_output=True, check=False
     )

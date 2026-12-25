@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -89,6 +90,26 @@ def estimate_pages_and_spine(word_count: int, paper_stock: str) -> tuple[int, fl
     return pages, round(pages * caliper, 4)
 
 
+def section_version(sec: dict[str, Any]) -> str:
+    raw_sw = sec.get("swain")
+    sw = raw_sw if isinstance(raw_sw, dict) else {}
+    payload = {
+        "updated_at": str(sec.get("updated_at") or ""),
+        "title": str(sec.get("title") or ""),
+        "prose": str(sec.get("prose") or ""),
+        "pov": str(sec.get("pov") or ""),
+        "beat_goal": str(sec.get("beat_goal") or ""),
+        "act_title": str(sec.get("act_title") or ""),
+        "chapter_title": str(sec.get("chapter_title") or ""),
+        "location": str(sec.get("location") or ""),
+        "timeline_date": str(sec.get("timeline_date") or ""),
+        "include_in_edition": bool(sec.get("include_in_edition", 1)),
+        "swain": sw,
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
 def decode_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
     if row is None:
         return None
@@ -99,7 +120,27 @@ def decode_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
     for k in ("emotional_arc_json", "swain_json"):
         if k in out:
             out[k[:-5]] = json.loads(out.pop(k) or "{}")
+    if "prose" in out and "updated_at" in out:
+        out["version"] = section_version(out)
     return out
+
+
+def update_section_checked(
+    vault: Any,
+    section_id: str,
+    patch: dict[str, Any],
+    expected_version: str | None = None,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Atomically verify expected_version under vault._lock before updating a section."""
+    with vault._lock:
+        row = vault._conn.execute("SELECT * FROM sections WHERE id=?", (section_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"section_not_found:{section_id}")
+        cur = decode_row(row)
+        assert cur is not None
+        if expected_version and cur.get("version") != expected_version:
+            return None, cur
+        return vault.update_section(section_id, patch), None
 
 
 def _anachronism_warnings(
