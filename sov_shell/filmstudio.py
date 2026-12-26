@@ -7,6 +7,7 @@ import json
 import re
 import sqlite3
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from sov_shell.vault_schema import now_iso
 ALLOWED_JOB_KINDS = frozenset({"check_glb", "check_glb_selftest", "render_preview"})
 ALLOWED_PREVIEW_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"})
 MAX_PREVIEW_BYTES = 4 * 1024 * 1024
+DEFAULT_CLAIM_LEASE_SECONDS = 900.0
 _PROPOSAL_RE = re.compile(r"```film-proposals\s*(\[[\s\S]*?\])\s*```", re.IGNORECASE)
 _VALID_PROPOSAL_KINDS = frozenset({"add_shot", "queue_job", "post_handoff"})
 
@@ -336,7 +338,11 @@ class FilmStudioStore:
             return _decode_job(row)
 
     def claim_next_job(
-        self, worker_id: str, kinds: list[str] | None = None
+        self,
+        worker_id: str,
+        kinds: list[str] | None = None,
+        *,
+        lease_seconds: float = DEFAULT_CLAIM_LEASE_SECONDS,
     ) -> dict[str, Any] | None:
         wid = worker_id.strip()
         if not wid:
@@ -347,22 +353,28 @@ class FilmStudioStore:
         placeholders = ", ".join("?" for _ in allowed)
         with self.vault._lock:
             row = self.vault._conn.execute(
-                f"SELECT * FROM film_jobs WHERE status = 'queued' AND kind IN ({placeholders}) "
-                "ORDER BY created_at ASC LIMIT 1",
-                allowed,
+                f"SELECT * FROM film_jobs WHERE kind IN ({placeholders}) "
+                "AND (status = 'queued' OR (status = 'running' AND started_at != '' AND started_at <= ?)) "
+                "ORDER BY CASE WHEN status = 'queued' THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
+                [
+                    *allowed,
+                    (
+                        datetime.now(UTC) - timedelta(seconds=max(0.0, float(lease_seconds)))
+                    ).isoformat(),
+                ],
             ).fetchone()
             if not row:
                 return None
-            ts = now_iso()
             self.vault._conn.execute(
                 "UPDATE film_jobs SET status = 'running', worker_id = ?, started_at = ? WHERE id = ?",
-                (wid, ts, row["id"]),
+                (wid, now_iso(), row["id"]),
             )
             self.vault._conn.commit()
-            updated = self.vault._conn.execute(
-                "SELECT * FROM film_jobs WHERE id = ?", (row["id"],)
-            ).fetchone()
-            return _decode_job(updated)
+            return _decode_job(
+                self.vault._conn.execute(
+                    "SELECT * FROM film_jobs WHERE id = ?", (row["id"],)
+                ).fetchone()
+            )
 
     def _save_preview(self, job_id: str, preview_b64: str, preview_ext: str) -> str:
         ext = preview_ext.strip().lower()
