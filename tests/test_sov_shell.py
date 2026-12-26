@@ -161,7 +161,7 @@ def test_mega_app_shell_cli_approvals_idempotency_and_scope_validation(
         assert len(run_cli(["approvals"], host=host)["pending"]) == 1
 
         # First approve succeeds and assembles verified KDP Release ZIP; second approve MUST fail!
-        approved = run_cli(["approve", ticket_id, "--by", "mark", "--note", "Ship it"], host=host)
+        approved = run_cli(["approve", ticket_id, "--by", "owner", "--note", "Ship it"], host=host)
         assert approved["execution"]["ok"] is True
         assert approved["execution"]["status"] == "ALLOWED_CONFIRMED"
         with zipfile.ZipFile(approved["execution"]["result"]["bundle_path"], "r") as zf:

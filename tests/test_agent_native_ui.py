@@ -15,9 +15,10 @@ from sov_shell.web import create_app
 
 _NODE_HARNESS = r"""
 const assert = require("assert");
+const fs = require("fs");
 const vm = require("vm");
 
-const scriptSrc = process.env.SHELL_SCRIPT;
+const scriptSrc = fs.readFileSync(process.env.SHELL_SCRIPT_PATH, "utf8");
 const ids = new Map();
 
 class ClassList {
@@ -106,7 +107,7 @@ let releaseWorkAGet = null;
 
 function makeBundle(workId, title, inc1 = 1, inc2 = 1) {
   return {
-    work: { id: workId, title, doc_type: "novel", target_words: 80000, genre: "Mystery", authors: ["Ken"], trim_size: "6x9", paper_stock: "cream", estimated_pages: 100, spine_width_in: 0.25 },
+    work: { id: workId, title, doc_type: "novel", target_words: 80000, genre: "Mystery", authors: ["A. Writer"], trim_size: "6x9", paper_stock: "cream", estimated_pages: 100, spine_width_in: 0.25 },
     lifecycle: { current_stage: "planning", unlocked_stage: "planning", draft_number: 1, active_percent: 50, active_checks: [], stages: [{ id: "prewriting", state: "completed", locked: false }, { id: "planning", state: "current", locked: false }], outline_styles: {} },
     sections: [
       { id: "s1", title: "Scene One", act_title: "Act I", chapter_title: "Ch 1", beat_type: "scene", word_count: 10, prose: "Alpha prose", include_in_edition: inc1, swain: {} },
@@ -126,7 +127,7 @@ async function fakeFetch(url, init = {}) {
   const ok = data => ({ ok: true, status: 200, statusText: "OK", json: async () => data });
 
   if (url === "/api/vault/home") {
-    return ok({ author: { pen_name: "Ken", co_authors: [] }, status: { packs: [], pending_approvals: [] }, works: [{ id: "wA", title: "Work Alpha", doc_type: "novel", phase: "planning", authors: ["Ken"], word_count: 22, estimated_pages: 1, milestone_count: 0 }] });
+    return ok({ author: { pen_name: "A. Writer", co_authors: [] }, status: { packs: [], pending_approvals: [] }, works: [{ id: "wA", title: "Work Alpha", doc_type: "novel", phase: "planning", authors: ["A. Writer"], word_count: 22, estimated_pages: 1, milestone_count: 0 }] });
   }
   if (url === "/api/vault/works/wA") {
     if (delayNextWorkAGet) {
@@ -314,7 +315,9 @@ def test_shell_agent_native_ui_behaviors_in_node(tmp_path: Path) -> None:
     )
     assert syn.returncode == 0, f"JS syntax error: {syn.stderr}"
 
-    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "SHELL_SCRIPT": scripts[-1]}
+    script_file = tmp_path / "shell_script.js"
+    script_file.write_text(scripts[-1], encoding="utf-8")
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "SHELL_SCRIPT_PATH": str(script_file)}
     proc = subprocess.run(
         ["node", "-e", _NODE_HARNESS], env=env, text=True, capture_output=True, check=False
     )

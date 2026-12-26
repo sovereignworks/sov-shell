@@ -28,7 +28,7 @@ LEGACY_PHASE_MAP = {
 
 OUTLINE_STYLES: dict[str, dict[str, Any]] = {
     "swain_scene_sequel": {
-        "name": "Ken's Swain Scene & Sequel",
+        "name": "Swain Scene & Sequel",
         "best_for": ("novel", "short_story"),
         "summary": "Acts/Movements -> Chapters -> Scene (Goal, Conflict, Disaster) & Sequel (Emotion, Thought, Decision, Action to New Goal).",
         "starter_beats": [
@@ -357,6 +357,9 @@ def ensure_lifecycle_columns(conn: sqlite3.Connection) -> None:
         "work_id TEXT NOT NULL, section_id TEXT NOT NULL, "
         "PRIMARY KEY (work_id, story_id, codex_scene_id))"
     )
+    link_cols = {row[1] for row in conn.execute("PRAGMA table_info(codex_scene_links)")}
+    if "prose_base" not in link_cols:
+        conn.execute("ALTER TABLE codex_scene_links ADD COLUMN prose_base TEXT")
     # Normalize any legacy phase names safely and ensure seeded Saltmarsh work starts at drafting
     for old_p, new_p in LEGACY_PHASE_MAP.items():
         conn.execute("UPDATE works SET phase=? WHERE phase=?", (new_p, old_p))

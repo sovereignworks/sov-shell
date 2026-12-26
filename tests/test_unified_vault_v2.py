@@ -33,8 +33,8 @@ def test_unified_vault_book_cover_binding_milestones_and_undo(
         # 1. Home loads default AuthorProfile & seeded Work
         home = client.get("/api/vault/home")
         assert home.status_code == 200
-        assert home.json()["author"]["pen_name"] == "Ken Cromwell"
-        assert "Charles Cromwell" in home.json()["author"]["co_authors"]
+        assert home.json()["author"]["pen_name"] == "A. Writer"
+        assert home.json()["author"]["co_authors"] == []
         assert any(w["id"] == "work_saltmarsh" for w in home.json()["works"])
 
         # 2. Voice/CLI Intent creates a new short story inheriting saved author byline automatically
@@ -47,7 +47,7 @@ def test_unified_vault_book_cover_binding_milestones_and_undo(
         wid = intent.json()["work_id"]
         assert intent.json()["action"] == "open_work"
         bundle = client.get(f"/api/vault/works/{wid}").json()["bundle"]
-        assert bundle["work"]["authors"] == ["Ken Cromwell", "Charles Cromwell"]
+        assert bundle["work"]["authors"] == ["A. Writer"]
         assert bundle["work"]["doc_type"] == "short_story"
 
         # 3. Add historical real_fact (1929) + 1923 scene -> deterministic anachronism detected!
@@ -123,7 +123,7 @@ def test_unified_vault_book_cover_binding_milestones_and_undo(
         )
         assert cov.status_code == 200
         assert cov.json()["brief"]["title"] == "Buffalo 1923"
-        assert cov.json()["brief"]["author"] == "Ken Cromwell & Charles Cromwell"
+        assert cov.json()["brief"]["author"] == "A. Writer"
         assert cov.json()["files"]
 
         patched = client.patch(
@@ -261,7 +261,7 @@ def test_gated_writer_lifecycle_swain_draft_cycle_and_coach_pro(
         assert adv_plan.status_code == 200
         assert adv_plan.json()["bundle"]["lifecycle"]["current_stage"] == "planning"
 
-        # 3. Apply Ken's Swain Scene & Sequel outline -> seeds 3 beats -> test Swain & Day# lint
+        # 3. Apply Swain Scene & Sequel outline -> seeds 3 beats -> test Swain & Day# lint
         styled = client.post(
             f"/api/vault/works/{wid}/outline/apply",
             json={"style": "swain_scene_sequel", "seed_beats": True},
@@ -413,7 +413,7 @@ def test_gated_writer_lifecycle_swain_draft_cycle_and_coach_pro(
             headers=headers,
         ).json()["section"]["id"]
         mid = client.post(
-            f"/api/vault/works/{w2}/milestones", json={"name": "Mark"}, headers=headers
+            f"/api/vault/works/{w2}/milestones", json={"name": "Draft Checkpoint"}, headers=headers
         ).json()["milestone"]["id"]
         client.patch(
             f"/api/vault/sections/{sid}", json={"patch": {"prose": "edited"}}, headers=headers

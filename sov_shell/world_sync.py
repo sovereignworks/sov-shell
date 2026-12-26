@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from typing import TYPE_CHECKING, Any, Literal
@@ -211,6 +212,48 @@ def _section_changed(existing: dict[str, Any], item: dict[str, Any]) -> bool:
     )
 
 
+def prose_stamp(text: str) -> str:
+    return f"{len(text)}:{hashlib.sha256(text.encode()).hexdigest()}"
+
+
+def _is_disjoint_append(local: str, incoming: str, base: str) -> bool:
+    length = int(base.split(":", 1)[0])
+    suffix = local[length:]
+    return bool(
+        length
+        and incoming
+        and suffix
+        and suffix[0].isspace()
+        and prose_stamp(local[:length]) == base
+        and not incoming.endswith(suffix)
+        and not incoming.startswith(local[:length])
+    )
+
+
+def _merge_legacy_no_base(local: str, incoming: str) -> str:
+    """For migrated links with NULL prose_base, never block and never overwrite writer prose."""
+    if not incoming or local.startswith(incoming):
+        return local
+    if incoming.startswith(local):
+        return incoming
+    return f"{local}\n\n---\n[Codex pull]\n{incoming}"
+
+
+def merge_pulled_prose(local: str, incoming: str, base: str | None) -> str:
+    """Merge Codex prose into Vault prose: identical, unchanged side, disjoint append, or non-destructive legacy NULL base."""
+    if local == incoming or (base is None and not local) or prose_stamp(local) == base:
+        return incoming
+    if prose_stamp(incoming) == base:
+        return local
+    if base is None:
+        return _merge_legacy_no_base(local, incoming)
+    if _is_disjoint_append(local, incoming, base):
+        return incoming + local[int(base.split(":", 1)[0]) :]
+    raise ValueError(
+        "Pull paused. Compare local and Codex prose before replacing edits. No scenes changed."
+    )
+
+
 def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) -> dict[str, Any]:
     """Pull scenes and drafted prose from a Codex Story back into a Vault Work."""
     from codex_app.db import Act, Scene
@@ -218,17 +261,6 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
     from codex_app.services.changesets import require_active_story
     from sqlalchemy import select
 
-    active_by_id = {
-        str(s["id"]): s for s in host.vault.get_work_bundle(work_id).get("sections") or []
-    }
-    with host.vault._lock:
-        linked = {
-            int(r[0]): str(r[1])
-            for r in host.vault._conn.execute(
-                "SELECT codex_scene_id, section_id FROM codex_scene_links WHERE story_id=? AND work_id=?",
-                (int(story_id), work_id),
-            ).fetchall()
-        }
     with host.codex_sf() as session:
         require_active_story(session, int(story_id), owner_id=host.owner_id, for_update=False)
         acts = {
@@ -253,22 +285,40 @@ def sync_codex_story_to_vault(host: MegaAppHost, work_id: str, story_id: int) ->
             )
         ]
 
-    updated, created = 0, 0
-    for item in pulled:
-        sc_id = int(item.pop("codex_scene_id"))
-        if (sec_id := linked.get(sc_id)) and sec_id in active_by_id:
-            if _section_changed(active_by_id[sec_id], item):
-                host.vault.update_section(sec_id, item)
-                updated += 1
-        else:
-            new_sec = host.vault.add_section(work_id, **item)
-            with host.vault._lock:
-                host.vault._conn.execute(
-                    "INSERT OR REPLACE INTO codex_scene_links (story_id, codex_scene_id, work_id, section_id) VALUES (?, ?, ?, ?)",
-                    (int(story_id), sc_id, work_id, new_sec["id"]),
+    from sov_shell.lifecycle import atomic_batch
+
+    with atomic_batch(host.vault, f"work:{work_id}", "Pull Codex scenes"):
+        if not host.vault._conn.in_transaction:
+            host.vault._conn.execute("BEGIN IMMEDIATE")
+        active_by_id = {
+            str(sec["id"]): sec for sec in host.vault.get_work_bundle(work_id)["sections"]
+        }
+        linked, stamps = {}, {}
+        for scene, section, stamp in host.vault._conn.execute(
+            "SELECT codex_scene_id, section_id, prose_base FROM codex_scene_links WHERE story_id=? AND work_id=?",
+            (int(story_id), work_id),
+        ):
+            linked[scene], stamps[scene] = section, stamp
+        updated, created = 0, 0
+        for item in pulled:
+            sc_id = int(item.pop("codex_scene_id"))
+            stamp = prose_stamp(item["prose"])
+            if (sec_id := linked.get(sc_id)) and sec_id in active_by_id:
+                item["prose"] = merge_pulled_prose(
+                    active_by_id[sec_id]["prose"], item["prose"], stamps[sc_id]
                 )
-                host.vault._commit()
-            created += 1
+                if _section_changed(active_by_id[sec_id], item):
+                    host.vault.update_section(sec_id, item)
+                    updated += 1
+            else:
+                new_sec = host.vault.add_section(work_id, **item)
+                sec_id = new_sec["id"]
+                created += 1
+            host.vault._conn.execute(
+                "INSERT OR REPLACE INTO codex_scene_links "
+                "(story_id,codex_scene_id,work_id,section_id,prose_base) VALUES (?,?,?,?,?)",
+                (int(story_id), sc_id, work_id, sec_id, stamp),
+            )
     return {
         "ok": True,
         "work_id": work_id,

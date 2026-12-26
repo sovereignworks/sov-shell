@@ -49,7 +49,7 @@ def _build_parser() -> argparse.ArgumentParser:
         c_dec = sub.add_parser(act, help=f"{act.capitalize()} a pending Tier-2 confirmation ticket")
         for flag, kw in (
             ("ticket_id", {}),
-            ("--by", {"default": "mark"}),
+            ("--by", {"required": True}),
             ("--note", {"default": ""}),
         ):
             c_dec.add_argument(flag, **kw)
