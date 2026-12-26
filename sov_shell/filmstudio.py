@@ -351,27 +351,30 @@ class FilmStudioStore:
         if not allowed:
             return None
         placeholders = ", ".join("?" for _ in allowed)
-        lease_s = max(0.0, float(lease_seconds))
-        stale_cutoff = (datetime.now(UTC) - timedelta(seconds=lease_s)).isoformat()
         with self.vault._lock:
             row = self.vault._conn.execute(
                 f"SELECT * FROM film_jobs WHERE kind IN ({placeholders}) "
                 "AND (status = 'queued' OR (status = 'running' AND started_at != '' AND started_at <= ?)) "
                 "ORDER BY CASE WHEN status = 'queued' THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
-                [*allowed, stale_cutoff],
+                [
+                    *allowed,
+                    (
+                        datetime.now(UTC) - timedelta(seconds=max(0.0, float(lease_seconds)))
+                    ).isoformat(),
+                ],
             ).fetchone()
             if not row:
                 return None
-            ts = now_iso()
             self.vault._conn.execute(
                 "UPDATE film_jobs SET status = 'running', worker_id = ?, started_at = ? WHERE id = ?",
-                (wid, ts, row["id"]),
+                (wid, now_iso(), row["id"]),
             )
             self.vault._conn.commit()
-            updated = self.vault._conn.execute(
-                "SELECT * FROM film_jobs WHERE id = ?", (row["id"],)
-            ).fetchone()
-            return _decode_job(updated)
+            return _decode_job(
+                self.vault._conn.execute(
+                    "SELECT * FROM film_jobs WHERE id = ?", (row["id"],)
+                ).fetchone()
+            )
 
     def _save_preview(self, job_id: str, preview_b64: str, preview_ext: str) -> str:
         ext = preview_ext.strip().lower()
