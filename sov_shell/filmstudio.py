@@ -7,6 +7,7 @@ import json
 import re
 import sqlite3
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from sov_shell.vault_schema import now_iso
 ALLOWED_JOB_KINDS = frozenset({"check_glb", "check_glb_selftest", "render_preview"})
 ALLOWED_PREVIEW_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"})
 MAX_PREVIEW_BYTES = 4 * 1024 * 1024
+DEFAULT_CLAIM_LEASE_SECONDS = 900.0
 _PROPOSAL_RE = re.compile(r"```film-proposals\s*(\[[\s\S]*?\])\s*```", re.IGNORECASE)
 _VALID_PROPOSAL_KINDS = frozenset({"add_shot", "queue_job", "post_handoff"})
 
@@ -336,7 +338,11 @@ class FilmStudioStore:
             return _decode_job(row)
 
     def claim_next_job(
-        self, worker_id: str, kinds: list[str] | None = None
+        self,
+        worker_id: str,
+        kinds: list[str] | None = None,
+        *,
+        lease_seconds: float = DEFAULT_CLAIM_LEASE_SECONDS,
     ) -> dict[str, Any] | None:
         wid = worker_id.strip()
         if not wid:
@@ -345,11 +351,14 @@ class FilmStudioStore:
         if not allowed:
             return None
         placeholders = ", ".join("?" for _ in allowed)
+        lease_s = max(0.0, float(lease_seconds))
+        stale_cutoff = (datetime.now(UTC) - timedelta(seconds=lease_s)).isoformat()
         with self.vault._lock:
             row = self.vault._conn.execute(
-                f"SELECT * FROM film_jobs WHERE status = 'queued' AND kind IN ({placeholders}) "
-                "ORDER BY created_at ASC LIMIT 1",
-                allowed,
+                f"SELECT * FROM film_jobs WHERE kind IN ({placeholders}) "
+                "AND (status = 'queued' OR (status = 'running' AND started_at != '' AND started_at <= ?)) "
+                "ORDER BY CASE WHEN status = 'queued' THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
+                [*allowed, stale_cutoff],
             ).fetchone()
             if not row:
                 return None
