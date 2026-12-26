@@ -458,7 +458,9 @@ def test_claim_next_job_reclaims_expired_running_claim(tmp_path: Path) -> None:
     vault = UnifiedVault(tmp_path / "vault.sqlite")
     store = FilmStudioStore(vault, tmp_path / "previews")
     proj = store.create_project(title="Lease Recovery")
-    job = store.enqueue_job(proj["id"], kind="check_glb_selftest", payload={}, idempotency_key="lease-1")
+    job = store.enqueue_job(
+        proj["id"], kind="check_glb_selftest", payload={}, idempotency_key="lease-1"
+    )
     first = store.claim_next_job("worker-a", lease_seconds=60.0)
     assert first and first["id"] == job["id"] and first["worker_id"] == "worker-a"
 
@@ -480,4 +482,9 @@ def test_claim_next_job_reclaims_expired_running_claim(tmp_path: Path) -> None:
     # Reclaiming worker completes cleanly.
     done = store.complete_job(job["id"], worker_id="worker-b", ok=True, result={"ok": True})
     assert done["status"] == "done"
-    assert store.enqueue_job(proj["id"], kind="check_glb_selftest", payload={}, idempotency_key="lease-1")["status"] == "done"
+    assert (
+        store.enqueue_job(
+            proj["id"], kind="check_glb_selftest", payload={}, idempotency_key="lease-1"
+        )["status"]
+        == "done"
+    )
