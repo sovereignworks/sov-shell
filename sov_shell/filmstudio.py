@@ -14,7 +14,7 @@ from typing import Any
 from sov_shell.vault import UnifiedVault
 from sov_shell.vault_schema import now_iso
 
-ALLOWED_JOB_KINDS = frozenset({"check_glb", "check_glb_selftest", "render_preview"})
+ALLOWED_JOB_KINDS = frozenset({"check_glb", "check_glb_selftest"})
 ALLOWED_PREVIEW_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"})
 MAX_PREVIEW_BYTES = 4 * 1024 * 1024
 DEFAULT_CLAIM_LEASE_SECONDS = 900.0
@@ -405,7 +405,7 @@ class FilmStudioStore:
     ) -> dict[str, Any]:
         with self.vault._lock:
             row = self.vault._conn.execute(
-                "SELECT * FROM film_jobs WHERE id = ?", (job_id,)
+                "SELECT rowid, * FROM film_jobs WHERE id = ?", (job_id,)
             ).fetchone()
             if not row:
                 raise KeyError(f"Unknown film job: {job_id}")
@@ -423,7 +423,19 @@ class FilmStudioStore:
                 "preview_url = ?, completed_at = ? WHERE id = ?",
                 (status, _canonical_json(result), error_text.strip(), preview_url, ts, job_id),
             )
-            if row["shot_id"]:
+            if (
+                row["shot_id"]
+                and not self.vault._conn.execute(
+                    "SELECT 1 FROM film_jobs WHERE project_id = ? AND shot_id = ? AND (created_at > ? OR (created_at = ? AND rowid > ?)) LIMIT 1",
+                    (
+                        row["project_id"],
+                        row["shot_id"],
+                        row["created_at"],
+                        row["created_at"],
+                        row["rowid"],
+                    ),
+                ).fetchone()
+            ):
                 shot_status = (
                     "preview_ready" if (ok and preview_url) else ("checked" if ok else "failed")
                 )

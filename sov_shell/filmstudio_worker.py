@@ -331,7 +331,10 @@ def execute_job(job: dict[str, Any], workspace: Path) -> dict[str, Any]:
     raw_payload = job.get("payload")
     payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else {}
     if kind == "check_glb_selftest":
-        metrics = check_glb_bytes(build_synthetic_glb(instances=int(payload.get("instances", 3))))
+        raw_inst = payload.get("instances", 3)
+        if isinstance(raw_inst, bool) or raw_inst is None:
+            raise ValueError("invalid_instances")
+        metrics = check_glb_bytes(build_synthetic_glb(instances=int(raw_inst)))
         return {
             "ok": True,
             "result": metrics,
@@ -387,7 +390,7 @@ def poll_once(
         return None
     try:
         outcome = execute_job(job, workspace)
-    except (ValueError, PermissionError, OSError) as exc:
+    except (ValueError, TypeError, PermissionError, OSError) as exc:
         outcome = {"ok": False, "result": {}, "error_text": str(exc)}
     return _api_post(
         server_url,
