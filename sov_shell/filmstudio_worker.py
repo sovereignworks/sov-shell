@@ -331,13 +331,11 @@ def execute_job(job: dict[str, Any], workspace: Path) -> dict[str, Any]:
     raw_payload = job.get("payload")
     payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else {}
     if kind == "check_glb_selftest":
-        raw_inst = payload.get("instances", 3)
-        if isinstance(raw_inst, bool) or raw_inst is None:
+        if isinstance((raw_inst := payload.get("instances", 3)), bool) or raw_inst is None:
             raise ValueError("invalid_instances")
-        metrics = check_glb_bytes(build_synthetic_glb(instances=int(raw_inst)))
         return {
             "ok": True,
-            "result": metrics,
+            "result": check_glb_bytes(build_synthetic_glb(instances=int(raw_inst))),
             "preview_b64": make_tiny_preview_png(),
             "preview_ext": ".png",
         }
