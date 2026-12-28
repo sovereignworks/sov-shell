@@ -346,13 +346,14 @@ let patchBodies = [];
 const serverSec = {
   id: "s1", work_id: "w1", title: "Server Title", act_title: "Act II",
   beat_goal: "Server beat", pov: "Mara", location: "Harbor", timeline_date: "Day 4",
-  include_in_edition: true, prose: "Server prose.", word_count: 2,
+  include_in_edition: false, prose: "Server prose.", word_count: 2,
   updated_at: "2026-12-28T05:10:00+00:00", version: "v2_server",
   swain: {
-    no_sequel: false, goal: "Server newer goal", conflict: "Server conflict",
+    no_sequel: true, goal: "Server newer goal", conflict: "Server conflict",
     disaster: "Server disaster", emotion: "Dread", thought: "Plan",
     decision: "Wait", action_to_new_goal: "Row", day_number: "4",
     sequel_prose: "Server sequel prose.",
+    chapter_break_before_sequel: true, sequel_chapter_title: "Chapter 5",
   },
 };
 const staleSec = {
@@ -408,6 +409,7 @@ vm.runInContext(m[1], ctx);
   getEl("swDate").value = "Day 1";
   getEl("swDay").value = "1";
   getEl("swIncludeEdition").checked = true;
+  getEl("swNoSequel").checked = false;
   getEl("swGoal").value = "Local goal";
   getEl("swConflict").value = "Old conflict";
   getEl("swDisaster").value = "";
@@ -429,9 +431,11 @@ vm.runInContext(m[1], ctx);
   assert(pCard.swain.sequel_prose.includes("Server sequel prose."), "sequel_prose must preserve server value: " + pCard.swain.sequel_prose);
   assert(pCard.title.includes("Server Title") && pCard.title.includes("Old Title"), "title must keep both: " + pCard.title);
   assert(!pCard.title.includes("\n"), "single-line title must not contain newline: " + pCard.title);
-  assert.strictEqual(pCard.swain.day_number, "1", "numeric day_number must remain valid: " + pCard.swain.day_number);
+  assert.strictEqual(pCard.swain.day_number, "4", "unchanged local day_number must accept server day_number: " + pCard.swain.day_number);
+  assert.strictEqual(pCard.swain.no_sequel, true, "server no_sequel=true must be preserved");
+  assert.strictEqual(pCard.include_in_edition, false, "server include_in_edition=false must be preserved");
 
-  // Case 2: prose conflict, Keep Both MUST preserve newer server swain card fields!
+  // Case 2: prose conflict, Keep Both MUST preserve newer server swain card fields, POV, and sequel chapter-break!
   patchBodies = [];
   vm.runInContext(`
     state.bundle = { work: { id: "w1" }, lifecycle: { current_stage: "drafting" }, sections: [${JSON.stringify(staleSec)}], world: { entries: [] }, milestones: [], scrapbook: [], diagnostics: [] };
@@ -440,6 +444,8 @@ vm.runInContext(m[1], ctx);
   getEl("secProse").value = "Local prose.";
   getEl("secSequelProse").value = "Local sequel prose.";
   getEl("secTitle").value = "Old Title";
+  getEl("secPov").value = "Jon";
+  getEl("secChapBreakBeforeSeq").checked = false;
   vm.runInContext(`showSectionConflict("prose", "s1", { current_version: "v2_server", server_section: ${JSON.stringify(serverSec)} })`, ctx);
   await vm.runInContext(`resolveSectionConflict("both")`, ctx);
   assert.strictEqual(patchBodies.length, 1, "expected 1 PATCH for prose keep-both");
@@ -447,6 +453,9 @@ vm.runInContext(m[1], ctx);
   assert(pProse.prose.includes("Server prose.") && pProse.prose.includes("Local prose."), "prose must keep both: " + pProse.prose);
   assert.strictEqual(pProse.swain.goal, "Server newer goal", "prose keep-both must preserve server card goal: " + pProse.swain.goal);
   assert.strictEqual(pProse.swain.disaster, "Server disaster", "prose keep-both must preserve server card disaster: " + pProse.swain.disaster);
+  assert(pProse.pov.includes("Mara") && pProse.pov.includes("Jon"), "prose keep-both must preserve server POV: " + pProse.pov);
+  assert.strictEqual(pProse.swain.chapter_break_before_sequel, true, "prose keep-both must preserve server chapter_break_before_sequel");
+  assert.strictEqual(pProse.swain.sequel_chapter_title, "Chapter 5", "prose keep-both must preserve server sequel_chapter_title");
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
