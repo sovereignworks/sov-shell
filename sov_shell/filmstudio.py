@@ -262,6 +262,10 @@ class FilmStudioStore:
             ).fetchone()
             if not row:
                 raise KeyError(f"Unknown shot: {shot_id}")
+            if "asset_ref" in clean and clean["asset_ref"] != row["asset_ref"]:
+                clean["preview_url"] = ""
+                if clean.get("status") in (None, "checked", "preview_ready"):
+                    clean["status"] = "draft"
             ts = now_iso()
             cols = ", ".join(f"{k} = ?" for k in clean)
             vals = [*clean.values(), ts, shot_id]

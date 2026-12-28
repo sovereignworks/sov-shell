@@ -64,3 +64,18 @@ def test_older_job_completion_does_not_overwrite_newer_shot_state(tmp_path: Path
 
     store.complete_job(job_a["id"], worker_id="w-a", ok=False, result={}, error_text="late fail")
     assert store.get_project_bundle(proj["id"])["shots"][0]["status"] == "checked"
+
+
+def test_replacing_shot_asset_clears_checked_status_and_preview(tmp_path: Path) -> None:
+    vault = UnifiedVault(tmp_path / "vault.sqlite")
+    store = FilmStudioStore(vault, tmp_path / "previews")
+    proj = store.create_project(title="AssetReplace")
+    shot = store.add_shot(proj["id"], title="QA", asset_ref="A.glb")
+
+    checked = store.update_shot(shot["id"], {"status": "checked"})
+    assert checked["asset_ref"] == "A.glb"
+    assert checked["status"] == "checked"
+
+    replaced = store.update_shot(shot["id"], {"asset_ref": "B.glb"})
+    assert replaced["asset_ref"] == "B.glb"
+    assert replaced["status"] != "checked", f"B.glb retained stale checked status: {replaced['status']}"
