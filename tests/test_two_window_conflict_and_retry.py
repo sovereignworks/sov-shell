@@ -304,3 +304,162 @@ def test_conflict_idle_sync_retry_and_beforeunload_in_node() -> None:
         check=False,
     )
     assert proc.returncode == 0, f"Node UI test failed:\n{proc.stdout}\n{proc.stderr}"
+
+
+_NODE_KEEP_BOTH_CARD_HARNESS = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+const html = fs.readFileSync(process.argv[1], "utf8");
+const m = html.match(/<script>([\s\S]*?)<\/script>/);
+if (!m) throw new Error("missing script tag");
+
+function makeClassList(initial = []) {
+  const set = new Set(initial);
+  return {
+    add: (...cs) => cs.forEach(c => set.add(c)),
+    remove: (...cs) => cs.forEach(c => set.delete(c)),
+    contains: c => set.has(c),
+    toggle: (c, force) => {
+      if (force === undefined) { if (set.has(c)) { set.delete(c); return false; } set.add(c); return true; }
+      if (force) set.add(c); else set.delete(c); return Boolean(force);
+    },
+  };
+}
+const els = {};
+function getEl(id) {
+  if (!els[id]) {
+    const attrs = {};
+    const listeners = {};
+    els[id] = {
+      id, value: "", textContent: "", innerHTML: "", checked: false, className: "",
+      style: {}, dataset: {}, classList: makeClassList(id === "conflictPanel" || id === "externalUpdateBanner" ? ["hidden"] : []),
+      setAttribute: (k, v) => { attrs[k] = String(v); }, getAttribute: k => attrs[k],
+      addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+      querySelectorAll: () => [], querySelector: () => null,
+    };
+  }
+  return els[id];
+}
+let patchBodies = [];
+const serverSec = {
+  id: "s1", work_id: "w1", title: "Server Title", act_title: "Act II",
+  beat_goal: "Server beat", pov: "Mara", location: "Harbor", timeline_date: "Day 4",
+  include_in_edition: true, prose: "Server prose.", word_count: 2,
+  updated_at: "2026-12-28T05:10:00+00:00", version: "v2_server",
+  swain: {
+    no_sequel: false, goal: "Server newer goal", conflict: "Server conflict",
+    disaster: "Server disaster", emotion: "Dread", thought: "Plan",
+    decision: "Wait", action_to_new_goal: "Row", day_number: "4",
+    sequel_prose: "Server sequel prose.",
+  },
+};
+const staleSec = {
+  id: "s1", work_id: "w1", title: "Old Title", act_title: "Act I",
+  beat_goal: "Old beat", pov: "Jon", location: "Inn", timeline_date: "Day 1",
+  include_in_edition: true, prose: "Old prose.", word_count: 2,
+  updated_at: "2026-12-28T05:00:00+00:00", version: "v1_old",
+  swain: {
+    no_sequel: false, goal: "Local goal", conflict: "Old conflict",
+    disaster: "", emotion: "", thought: "", decision: "", action_to_new_goal: "",
+    day_number: "1", sequel_prose: "Old sequel prose.",
+  },
+};
+const ctx = {
+  console, Date, JSON, Math, Object, Array, String, Number, Boolean, Promise, Set, Map, Error,
+  encodeURIComponent, setTimeout: () => 1, clearTimeout: () => {},
+  localStorage: { getItem: () => null, setItem: () => {} },
+  alert: () => {}, confirm: () => true, prompt: () => "",
+  window: { addEventListener: () => {} },
+  document: {
+    body: { classList: makeClassList() }, visibilityState: "visible",
+    addEventListener: () => {}, getElementById: getEl, querySelector: () => null, querySelectorAll: () => [],
+  },
+  fetch: async (url, opts = {}) => {
+    if (opts.method === "PATCH") {
+      const b = JSON.parse(opts.body);
+      patchBodies.push(b);
+      return {
+        ok: true, status: 200,
+        json: async () => ({ ok: true, bundle: { work: { id: "w1" }, lifecycle: { current_stage: "drafting" }, sections: [{ ...serverSec, ...b.patch, version: "v3" }], world: { entries: [] }, milestones: [], scrapbook: [], diagnostics: [] } }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  },
+};
+vm.createContext(ctx);
+vm.runInContext(m[1], ctx);
+
+(async () => {
+  // Case 1: scene-card conflict, Keep Both MUST merge card fields AND preserve newer server sequel/metadata.
+  ctx.state = vm.runInContext("state", ctx);
+  vm.runInContext(`
+    state.activeWorkId = "w1";
+    state.activeSectionId = "s1";
+    state.bundle = { work: { id: "w1" }, lifecycle: { current_stage: "drafting" }, sections: [${JSON.stringify(staleSec)}], world: { entries: [] }, milestones: [], scrapbook: [], diagnostics: [] };
+    state.sectionVersions = { s1: "v1_old" };
+  `, ctx);
+  getEl("swTitle").value = "Old Title";
+  getEl("swAct").value = "Act I";
+  getEl("swGoalSum").value = "Old beat";
+  getEl("swPov").value = "Jon";
+  getEl("swLoc").value = "Inn";
+  getEl("swDate").value = "Day 1";
+  getEl("swDay").value = "1";
+  getEl("swIncludeEdition").checked = true;
+  getEl("swGoal").value = "Local goal";
+  getEl("swConflict").value = "Old conflict";
+  getEl("swDisaster").value = "";
+  getEl("swEmotion").value = "";
+  getEl("swThought").value = "";
+  getEl("swDecision").value = "";
+  getEl("swAction").value = "";
+  getEl("secProse").value = "Old prose.";
+  getEl("secSequelProse").value = "Old sequel prose.";
+  getEl("secTitle").value = "Old Title";
+
+  vm.runInContext(`showSectionConflict("card", "s1", { current_version: "v2_server", server_section: ${JSON.stringify(serverSec)} })`, ctx);
+  await vm.runInContext(`resolveSectionConflict("both")`, ctx);
+  assert.strictEqual(patchBodies.length, 1, "expected 1 PATCH for card keep-both");
+  const pCard = patchBodies[0].patch;
+  assert.strictEqual(patchBodies[0].expected_version, "v2_server");
+  assert(pCard.swain.goal.includes("Server newer goal") && pCard.swain.goal.includes("Local goal"), "goal must keep both: " + pCard.swain.goal);
+  assert(pCard.swain.disaster.includes("Server disaster"), "disaster must preserve server value: " + pCard.swain.disaster);
+  assert(pCard.swain.sequel_prose.includes("Server sequel prose."), "sequel_prose must preserve server value: " + pCard.swain.sequel_prose);
+  assert(pCard.title.includes("Server Title") && pCard.title.includes("Old Title"), "title must keep both: " + pCard.title);
+  assert(!pCard.title.includes("\n"), "single-line title must not contain newline: " + pCard.title);
+  assert.strictEqual(pCard.swain.day_number, "1", "numeric day_number must remain valid: " + pCard.swain.day_number);
+
+  // Case 2: prose conflict, Keep Both MUST preserve newer server swain card fields!
+  patchBodies = [];
+  vm.runInContext(`
+    state.bundle = { work: { id: "w1" }, lifecycle: { current_stage: "drafting" }, sections: [${JSON.stringify(staleSec)}], world: { entries: [] }, milestones: [], scrapbook: [], diagnostics: [] };
+    state.sectionVersions = { s1: "v1_old" };
+  `, ctx);
+  getEl("secProse").value = "Local prose.";
+  getEl("secSequelProse").value = "Local sequel prose.";
+  getEl("secTitle").value = "Old Title";
+  vm.runInContext(`showSectionConflict("prose", "s1", { current_version: "v2_server", server_section: ${JSON.stringify(serverSec)} })`, ctx);
+  await vm.runInContext(`resolveSectionConflict("both")`, ctx);
+  assert.strictEqual(patchBodies.length, 1, "expected 1 PATCH for prose keep-both");
+  const pProse = patchBodies[0].patch;
+  assert(pProse.prose.includes("Server prose.") && pProse.prose.includes("Local prose."), "prose must keep both: " + pProse.prose);
+  assert.strictEqual(pProse.swain.goal, "Server newer goal", "prose keep-both must preserve server card goal: " + pProse.swain.goal);
+  assert.strictEqual(pProse.swain.disaster, "Server disaster", "prose keep-both must preserve server card disaster: " + pProse.swain.disaster);
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+
+def test_keep_both_preserves_newer_card_and_swain_fields_in_node() -> None:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node unavailable")
+    html_path = Path(__file__).resolve().parents[1] / "sov_shell" / "static" / "index.html"
+    proc = subprocess.run(
+        [node, "-e", _NODE_KEEP_BOTH_CARD_HARNESS, str(html_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"Keep-both regression test failed:\n{proc.stdout}\n{proc.stderr}"

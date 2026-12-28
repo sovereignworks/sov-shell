@@ -1000,16 +1000,53 @@ async function resolveSectionConflict(choice) {
     setSaveStatus("proseSaveStatus", "ok", "Loaded other window's text");
     return;
   }
-  if (choice === "both" && proseEl) {
-    proseEl.value = combineConflictText(srv.prose, proseEl.value);
+  if (choice === "both") {
+    const srvSw = srv.swain || {};
+    let mergedSeq = srvSw.sequel_prose || "";
     if (seqEl) {
-      const srvSeq = (srv.swain && srv.swain.sequel_prose) || "";
-      if (srvSeq !== seqEl.value) seqEl.value = combineConflictText(srvSeq, seqEl.value);
+      mergedSeq = combineConflictText(srvSw.sequel_prose, seqEl.value);
+      seqEl.value = mergedSeq;
+    }
+    if (state.bundle && Array.isArray(state.bundle.sections)) {
+      const idx = state.bundle.sections.findIndex(s => s.id === secId);
+      if (idx >= 0) {
+        state.bundle.sections[idx] = { ...srv, swain: { ...srvSw, sequel_prose: mergedSeq } };
+      }
+    }
+    if (proseEl) {
+      proseEl.value = combineConflictText(srv.prose, proseEl.value);
+      autoGrow(proseEl);
     }
     if (titleEl && srv.title && titleEl.value.trim() === (c.localTitle || "").trim() && srv.title !== titleEl.value.trim()) {
       titleEl.value = srv.title;
     }
-    autoGrow(proseEl);
+    if (c.kind === "card") {
+      const linePairs = [
+        ["swTitle", srv.title], ["swAct", srv.act_title], ["swGoalSum", srv.beat_goal],
+        ["swPov", srv.pov], ["swLoc", srv.location], ["swDate", srv.timeline_date],
+      ];
+      for (const [id, srvVal] of linePairs) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const a = String(srvVal || "").trim();
+        const b = String(el.value || "").trim();
+        if (a && b && a !== b) el.value = `${a} / ${b}`;
+        else if (!b) el.value = a;
+      }
+      const dayEl = document.getElementById("swDay");
+      if (dayEl && !String(dayEl.value || "").trim() && srvSw.day_number != null) {
+        dayEl.value = String(srvSw.day_number);
+      }
+      const cardPairs = [
+        ["swGoal", srvSw.goal], ["swConflict", srvSw.conflict],
+        ["swDisaster", srvSw.disaster], ["swEmotion", srvSw.emotion], ["swThought", srvSw.thought],
+        ["swDecision", srvSw.decision], ["swAction", srvSw.action_to_new_goal],
+      ];
+      for (const [id, srvVal] of cardPairs) {
+        const el = document.getElementById(id);
+        if (el) el.value = combineConflictText(srvVal, el.value);
+      }
+    }
   }
   if (c.kind === "card") {
     setSwainDirty(true);
