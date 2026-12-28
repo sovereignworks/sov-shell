@@ -263,14 +263,15 @@ class FilmStudioStore:
             if not row:
                 raise KeyError(f"Unknown shot: {shot_id}")
             if "asset_ref" in clean and clean["asset_ref"] != row["asset_ref"]:
-                clean["preview_url"] = ""
-                if clean.get("status") in (None, "checked", "preview_ready"):
-                    clean["status"] = "draft"
+                clean.update(
+                    {"preview_url": "", "status": "draft"}
+                    if clean.get("status") in (None, "checked", "preview_ready")
+                    else {"preview_url": ""}
+                )
             ts = now_iso()
-            cols = ", ".join(f"{k} = ?" for k in clean)
-            vals = [*clean.values(), ts, shot_id]
             self.vault._conn.execute(
-                f"UPDATE film_shots SET {cols}, updated_at = ? WHERE id = ?", vals
+                f"UPDATE film_shots SET {', '.join(f'{k} = ?' for k in clean)}, updated_at = ? WHERE id = ?",
+                [*clean.values(), ts, shot_id],
             )
             self.vault._conn.execute(
                 "UPDATE film_projects SET updated_at = ? WHERE id = ?", (ts, row["project_id"])
@@ -294,47 +295,44 @@ class FilmStudioStore:
         clean_kind = kind.strip()
         if clean_kind not in ALLOWED_JOB_KINDS:
             raise ValueError(f"Unsupported job kind: {clean_kind}")
+        clean_payload = {k: v for k, v in payload.items() if k != "_shot_asset_ref"}
         idem, clean_shot = idempotency_key.strip(), shot_id.strip()
         with self.vault._lock:
             if not self.vault._conn.execute(
                 "SELECT 1 FROM film_projects WHERE id = ?", (project_id,)
             ).fetchone():
                 raise KeyError(f"Unknown film project: {project_id}")
-            shot_row = None
-            if clean_shot:
-                shot_row = self.vault._conn.execute(
+            shot_row = (
+                self.vault._conn.execute(
                     "SELECT asset_ref FROM film_shots WHERE id = ? AND project_id = ?",
                     (clean_shot, project_id),
                 ).fetchone()
-                if not shot_row:
-                    raise ValueError("shot_not_in_project")
-            stored_payload = dict(payload)
-            if shot_row is not None and "_shot_asset_ref" not in stored_payload:
-                stored_payload["_shot_asset_ref"] = shot_row["asset_ref"]
-            canon = _canonical_json(stored_payload)
+                if clean_shot
+                else None
+            )
+            if clean_shot and not shot_row:
+                raise ValueError("shot_not_in_project")
+            canon = _canonical_json(
+                clean_payload | ({"_shot_asset_ref": shot_row["asset_ref"]} if shot_row else {})
+            )
             if idem:
                 prev = self.vault._conn.execute(
-                    "SELECT * FROM film_jobs WHERE project_id = ? AND idempotency_key = ?",
+                    "SELECT *, CASE WHEN json_valid(payload_json) AND json_type(payload_json) = 'object' "
+                    "THEN json_remove(payload_json, '$._shot_asset_ref') ELSE payload_json END AS clean_json "
+                    "FROM film_jobs WHERE project_id = ? AND idempotency_key = ?",
                     (project_id, idem),
                 ).fetchone()
                 if prev:
-                    try:
-                        prev_obj = json.loads(prev["payload_json"])
-                        prev_clean = {k: v for k, v in prev_obj.items() if k != "_shot_asset_ref"} if isinstance(prev_obj, dict) else prev_obj
-                    except ValueError:
-                        prev_clean = prev["payload_json"]
-                    cur_clean = {k: v for k, v in payload.items() if k != "_shot_asset_ref"}
                     if (
                         prev["kind"] != clean_kind
                         or prev["shot_id"] != clean_shot
-                        or _canonical_json(prev_clean) != _canonical_json(cur_clean)
+                        or prev["clean_json"] != _canonical_json(clean_payload)
                     ):
                         raise IdempotencyConflictError(
                             "Idempotency key reused with different payload"
                         )
                     return _decode_job(prev)
-            jid = f"fjob_{uuid.uuid4().hex[:10]}"
-            ts = now_iso()
+            jid, ts = f"fjob_{uuid.uuid4().hex[:10]}", now_iso()
             self.vault._conn.execute(
                 "INSERT INTO film_jobs (id, project_id, shot_id, kind, status, idempotency_key, "
                 "payload_json, created_at) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
@@ -346,10 +344,9 @@ class FilmStudioStore:
                     (ts, clean_shot, project_id),
                 )
             self.vault._conn.commit()
-            row = self.vault._conn.execute(
-                "SELECT * FROM film_jobs WHERE id = ?", (jid,)
-            ).fetchone()
-            return _decode_job(row)
+            return _decode_job(
+                self.vault._conn.execute("SELECT * FROM film_jobs WHERE id = ?", (jid,)).fetchone()
+            )
 
     def claim_next_job(
         self,
@@ -437,29 +434,8 @@ class FilmStudioStore:
                 "preview_url = ?, completed_at = ? WHERE id = ?",
                 (status, _canonical_json(result), error_text.strip(), preview_url, ts, job_id),
             )
-            try:
-                job_payload = json.loads(row["payload_json"] or "{}")
-            except ValueError:
-                job_payload = {}
-            cur_shot = (
-                self.vault._conn.execute(
-                    "SELECT asset_ref FROM film_shots WHERE id = ? AND project_id = ?",
-                    (row["shot_id"], row["project_id"]),
-                ).fetchone()
-                if row["shot_id"]
-                else None
-            )
-            asset_matches = (
-                cur_shot is not None
-                and (
-                    not isinstance(job_payload, dict)
-                    or "_shot_asset_ref" not in job_payload
-                    or cur_shot["asset_ref"] == job_payload["_shot_asset_ref"]
-                )
-            )
             if (
                 row["shot_id"]
-                and asset_matches
                 and not self.vault._conn.execute(
                     "SELECT 1 FROM film_jobs WHERE project_id = ? AND shot_id = ? AND (created_at > ? OR (created_at = ? AND rowid > ?)) LIMIT 1",
                     (
@@ -476,14 +452,25 @@ class FilmStudioStore:
                 )
                 self.vault._conn.execute(
                     "UPDATE film_shots SET status = ?, preview_url = COALESCE(NULLIF(?, ''), preview_url), "
-                    "updated_at = ? WHERE id = ? AND project_id = ?",
-                    (shot_status, preview_url, ts, row["shot_id"], row["project_id"]),
+                    "updated_at = ? WHERE id = ? AND project_id = ? "
+                    "AND json_valid(?) AND json_type(?, '$') = 'object' "
+                    "AND json_type(?, '$._shot_asset_ref') = 'text' "
+                    "AND json_extract(?, '$._shot_asset_ref') = asset_ref",
+                    (
+                        shot_status,
+                        preview_url,
+                        ts,
+                        row["shot_id"],
+                        row["project_id"],
+                        *(row["payload_json"],) * 4,
+                    ),
                 )
             self.vault._conn.commit()
-            updated = self.vault._conn.execute(
-                "SELECT * FROM film_jobs WHERE id = ?", (job_id,)
-            ).fetchone()
-            return _decode_job(updated)
+            return _decode_job(
+                self.vault._conn.execute(
+                    "SELECT * FROM film_jobs WHERE id = ?", (job_id,)
+                ).fetchone()
+            )
 
 
 def build_director_prompt(bundle: dict[str, Any], user_prompt: str) -> str:
