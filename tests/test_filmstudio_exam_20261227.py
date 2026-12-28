@@ -64,3 +64,130 @@ def test_older_job_completion_does_not_overwrite_newer_shot_state(tmp_path: Path
 
     store.complete_job(job_a["id"], worker_id="w-a", ok=False, result={}, error_text="late fail")
     assert store.get_project_bundle(proj["id"])["shots"][0]["status"] == "checked"
+
+
+def test_replacing_shot_asset_clears_checked_status_and_preview(tmp_path: Path) -> None:
+    import base64
+
+    vault = UnifiedVault(tmp_path / "vault.sqlite")
+    store = FilmStudioStore(vault, tmp_path / "previews")
+    proj = store.create_project(title="AssetReplace")
+    shot = store.add_shot(proj["id"], title="QA", asset_ref="A.glb")
+
+    # Complete a preview job for A.glb so both preview_url and status are populated.
+    job_a = store.enqueue_job(proj["id"], shot_id=shot["id"], kind="check_glb_selftest", payload={})
+    store.claim_next_job("w-a")
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode("ascii")
+    store.complete_job(
+        job_a["id"],
+        worker_id="w-a",
+        ok=True,
+        result={"ok": True},
+        preview_b64=png,
+        preview_ext=".png",
+    )
+    pre = store.get_project_bundle(proj["id"])["shots"][0]
+    assert pre["asset_ref"] == "A.glb"
+    assert pre["status"] == "preview_ready"
+    assert pre["preview_url"] != ""
+
+    # Replacing asset_ref must reset status to draft AND clear stale preview_url.
+    replaced = store.update_shot(shot["id"], {"asset_ref": "B.glb"})
+    assert replaced["asset_ref"] == "B.glb"
+    assert replaced["status"] == "draft"
+    assert replaced["preview_url"] == ""
+
+    # An in-flight job enqueued for A.glb before replacement must NOT validate or restore preview on B.glb.
+    store.update_shot(shot["id"], {"asset_ref": "A.glb"})
+    stale_job = store.enqueue_job(
+        proj["id"], shot_id=shot["id"], kind="check_glb_selftest", payload={}
+    )
+    store.claim_next_job("w-stale")
+    store.update_shot(shot["id"], {"asset_ref": "B.glb"})
+    store.complete_job(
+        stale_job["id"],
+        worker_id="w-stale",
+        ok=True,
+        result={"ok": True},
+        preview_b64=png,
+        preview_ext=".png",
+    )
+    after = store.get_project_bundle(proj["id"])["shots"][0]
+    assert after["asset_ref"] == "B.glb"
+    assert after["status"] == "draft"
+    assert after["preview_url"] == ""
+
+
+def test_legacy_job_missing_asset_snapshot_does_not_promote_shot(tmp_path: Path) -> None:
+    vault = UnifiedVault(tmp_path / "vault.sqlite")
+    store = FilmStudioStore(vault, tmp_path / "previews")
+    proj = store.create_project(title="LegacyShotJob")
+    shot = store.add_shot(proj["id"], title="Legacy", asset_ref="B.glb")
+
+    legacy_job = store.enqueue_job(
+        proj["id"], shot_id=shot["id"], kind="check_glb_selftest", payload={}
+    )
+    # Simulate a pre-upgrade row whose payload_json has no _shot_asset_ref snapshot.
+    with vault._lock:
+        vault._conn.execute(
+            "UPDATE film_jobs SET payload_json = '{}' WHERE id = ?", (legacy_job["id"],)
+        )
+        vault._conn.commit()
+
+    store.claim_next_job("w-legacy")
+    done_job = store.complete_job(
+        legacy_job["id"], worker_id="w-legacy", ok=True, result={"ok": True}
+    )
+    assert done_job["status"] == "done"
+
+    after = store.get_project_bundle(proj["id"])["shots"][0]
+    assert after["asset_ref"] == "B.glb"
+    assert after["status"] == "queued"
+    assert after["preview_url"] == ""
+
+
+def test_caller_supplied_future_asset_ref_cannot_bypass_snapshot(tmp_path: Path) -> None:
+    import base64
+
+    vault = UnifiedVault(tmp_path / "vault.sqlite")
+    store = FilmStudioStore(vault, tmp_path / "previews")
+    proj = store.create_project(title="SpoofedRef")
+    shot = store.add_shot(proj["id"], title="Spoof", asset_ref="A.glb")
+
+    # Caller tries to pre-authorise future asset B.glb while shot is still A.glb.
+    spoof_job = store.enqueue_job(
+        proj["id"],
+        shot_id=shot["id"],
+        kind="check_glb_selftest",
+        payload={"_shot_asset_ref": "B.glb"},
+        idempotency_key="spoof-1",
+    )
+
+    # Idempotent replay preserves the original job and snapshot.
+    replay = store.enqueue_job(
+        proj["id"],
+        shot_id=shot["id"],
+        kind="check_glb_selftest",
+        payload={"_shot_asset_ref": "B.glb"},
+        idempotency_key="spoof-1",
+    )
+    assert replay["id"] == spoof_job["id"]
+
+    store.claim_next_job("w-spoof")
+    store.update_shot(shot["id"], {"asset_ref": "B.glb"})
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode("ascii")
+    done = store.complete_job(
+        spoof_job["id"],
+        worker_id="w-spoof",
+        ok=True,
+        result={"ok": True},
+        preview_b64=png,
+        preview_ext=".png",
+    )
+    assert done["status"] == "done"
+
+    after = store.get_project_bundle(proj["id"])["shots"][0]
+    assert after["asset_ref"] == "B.glb"
+    assert after["status"] == "draft"
+    assert after["preview_url"] == ""
+    assert spoof_job["payload"]["_shot_asset_ref"] == "A.glb"
